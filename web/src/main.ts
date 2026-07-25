@@ -57,8 +57,18 @@ const animCtx: AnimContext = {
 }
 
 /** Events arrive in batches; stagger them so a rollout reads as a wave. */
-function handleEvents(events: SemanticEvent[]): void {
-  if (REDUCED_MOTION || events.length === 0) return
+function handleEvents(all: SemanticEvent[]): void {
+  if (REDUCED_MOTION || all.length === 0) return
+
+  // heartbeats are already spaced ten seconds apart; staggering them behind
+  // a burst of pod churn would misreport when the cluster actually beat
+  const events: SemanticEvent[] = []
+  for (const event of all) {
+    if (event.kind === 'node.heartbeat') dispatchNodeEvent(event, animCtx)
+    else events.push(event)
+  }
+  if (events.length === 0) return
+
   queue.addStaggered(
     events.map((event) => ({
       duration: 0,

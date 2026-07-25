@@ -11,6 +11,8 @@ const NODE_NAMES = ['control-plane', 'worker-1', 'worker-2', 'worker-3'] as cons
 const NAMESPACES = ['kube-system', 'flux-system', 'longhorn-system', 'media', 'cert-manager', 'monitoring']
 const WORKLOADS = ['coredns', 'traefik', 'web', 'worker', 'api', 'grafana', 'gateway', 'api']
 const START_POPULATION = [16, 12, 3, 6]
+/** ticks between kubelet lease renewals, mirroring the real ~10s cadence */
+const HEARTBEAT_TICKS = 11
 
 /** Mulberry32: tiny, fast, reproducible for a given seed. */
 function rng(seed: number): () => number {
@@ -97,6 +99,14 @@ export class FakeCluster implements ClusterSource {
     if (roll < 0.025) this.#flipReady()
     else if (roll < 0.05) this.#flipPressure()
     else if (roll < 0.07) this.#flipCordon()
+
+    // a node stops beating the moment it goes NotReady, which is the point:
+    // the link falls silent before the node greys out
+    if (this.#ticks % HEARTBEAT_TICKS === 0) {
+      for (const name of NODE_NAMES) {
+        if (this.#nodes.get(name)?.ready === true) this.#sink.heartbeat(name)
+      }
+    }
 
     if (this.#ticks % 5 === 0) this.#publishMetrics()
   }

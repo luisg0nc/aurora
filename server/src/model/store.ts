@@ -95,6 +95,12 @@ export class ClusterStore implements SourceSink {
     this.#events.push(...derivePod(prev, null))
   }
 
+  heartbeat(node: string): void {
+    // suppressed until sync so the initial lease list is not a burst
+    if (!this.#synced || !this.#nodes.has(node)) return
+    this.#events.push({ kind: 'node.heartbeat', name: node })
+  }
+
   metrics(view: MetricsView): void {
     this.#metrics = view
     this.#listener.onMetrics(view)

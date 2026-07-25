@@ -12,6 +12,7 @@ const sink = (): SourceSink & { calls: string[] } => {
     removeNode: () => calls.push('removeNode'),
     upsertPod: () => calls.push('upsertPod'),
     removePod: () => calls.push('removePod'),
+    heartbeat: () => calls.push('heartbeat'),
     synced: () => calls.push('synced'),
     metrics: () => calls.push('metrics'),
   }
@@ -65,7 +66,7 @@ describe('FakeCluster', () => {
     for (const kind of [
       'pod.scheduled', 'pod.pulling', 'pod.ready', 'pod.restart', 'pod.crashloop',
       'pod.oomkilled', 'pod.terminating', 'pod.migrated',
-      'node.notready', 'node.recovered', 'node.pressure', 'node.cordoned',
+      'node.notready', 'node.recovered', 'node.pressure', 'node.cordoned', 'node.heartbeat',
     ]) {
       expect(seen, `missing ${kind}`).toContain(kind)
     }

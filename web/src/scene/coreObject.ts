@@ -29,8 +29,8 @@ export class CoreObject {
   }
 
   /** A soft outward swell, used when the core dispatches a scheduling decision. */
-  pulse(): void {
-    this.#pulse = 1
+  pulse(strength = 1): void {
+    this.#pulse = Math.max(this.#pulse, strength)
   }
 
   update(ctx: FrameContext, boot: number): void {

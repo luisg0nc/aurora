@@ -8,6 +8,11 @@ its own animation: pods bloom when scheduled, strobe red when they crashloop,
 implode and shove their neighbours when they get OOM killed, and arc across the
 ring as a wireframe ghost when they migrate.
 
+The motes travelling the links are the cluster's pulse: one leaves a node
+for the control plane each time its kubelet renews its lease, about every
+ten seconds. Nothing else rides the links at rest, so when a kubelet dies
+its link simply falls silent, seconds before the node greys out.
+
 It carries the visual language of the background animation on
 [luisg.me](https://luisg.me): warm charcoal, ivory wireframes, one accent red,
 taxonomy hues, ambient dust.
@@ -36,11 +41,10 @@ node server/dist/main.js     # uses your kubeconfig
 ## Interacting
 
 - Drag to orbit, scroll to zoom, right-drag or shift-drag to pan.
+- Every automatic motion stops the instant you touch the camera and eases
+  back a couple of seconds after you let go.
 - Click a node or a pod to fly the camera to it and open its panel.
 - Escape, or click empty space, to pull back out.
-
-A slow sway rides on top of everything, so the cluster keeps breathing whether
-or not anyone is touching it.
 
 ## How it fits together
 
@@ -71,7 +75,8 @@ On the control-plane cluster this is done through Flux rather than by hand: copy
 latter path.
 
 Aurora is read-only. Its ClusterRole grants `get`, `list` and `watch` on nodes,
-pods and events, plus reads on `metrics.k8s.io`. There are no write verbs.
+pods, events and kubelet leases, plus reads on `metrics.k8s.io`. There are no
+write verbs.
 
 ## Tests
 

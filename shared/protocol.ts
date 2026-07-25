@@ -59,6 +59,8 @@ export type SemanticEvent =
   | { kind: 'pod.oomkilled'; uid: string }
   | { kind: 'pod.terminating'; uid: string }
   | { kind: 'pod.migrated'; uid: string; from: string; to: string }
+  /** the node's kubelet renewed its lease: proof of life, ~every 10s */
+  | { kind: 'node.heartbeat'; name: string }
   | { kind: 'node.joined'; name: string }
   | { kind: 'node.notready'; name: string }
   | { kind: 'node.recovered'; name: string }

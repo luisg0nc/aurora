@@ -37,6 +37,13 @@ describe('ClusterStore before sync', () => {
     expect(listener.onEvents).not.toHaveBeenCalled()
   })
 
+  it('swallows heartbeats from the initial lease list', () => {
+    store.upsertNode(node())
+    store.heartbeat('control-plane')
+    store.flush(1000)
+    expect(listener.onEvents).not.toHaveBeenCalled()
+  })
+
   it('still puts initial objects in the snapshot', () => {
     store.upsertNode(node())
     store.upsertPod(pod())
@@ -127,6 +134,20 @@ describe('ClusterStore after sync', () => {
     store.flush(3000)
     const events = vi.mocked(listener.onEvents).mock.calls.flatMap((c) => c[0])
     expect(events).toEqual([{ kind: 'pod.terminating', uid: 'old' }])
+  })
+
+  it('emits a heartbeat for a known node', () => {
+    store.heartbeat('control-plane')
+    store.flush(2000)
+    expect(vi.mocked(listener.onEvents).mock.calls.flatMap((c) => c[0])).toEqual([
+      { kind: 'node.heartbeat', name: 'control-plane' },
+    ])
+  })
+
+  it('ignores a heartbeat for a node it does not know', () => {
+    store.heartbeat('ghost')
+    store.flush(2000)
+    expect(listener.onEvents).not.toHaveBeenCalled()
   })
 
   it('forwards metrics immediately and includes them in the snapshot', () => {

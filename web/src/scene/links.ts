@@ -2,13 +2,17 @@ import * as THREE from 'three'
 import { IVORY, LINK_GRAY } from '../theme.js'
 import type { FrameContext } from './world.js'
 
-const PACKETS_PER_LINK = 4
 const CAPACITY = 96
 
-interface Packet {
+/**
+ * A one-shot mote travelling a link. Nothing rides the links by default:
+ * every mote means something, and it despawns when it lands.
+ */
+interface Mote {
   node: string
+  /** 0 at the core, 1 at the node */
   t: number
-  dir: number
+  dir: 1 | -1
   speed: number
 }
 
@@ -22,7 +26,7 @@ interface Link {
 export class LinkField {
   readonly #rig: THREE.Group
   readonly #links = new Map<string, Link>()
-  readonly #packets: Packet[] = []
+  readonly #motes: Mote[] = []
   readonly #mesh: THREE.InstancedMesh
   readonly #dummy = new THREE.Object3D()
   readonly #a = new THREE.Vector3()
@@ -58,26 +62,26 @@ export class LinkField {
       line.frustumCulled = false
       this.#rig.add(line)
       this.#links.set(name, { line, geo, mat })
-
-      for (let i = 0; i < PACKETS_PER_LINK; i++) {
-        this.#packets.push({
-          node: name,
-          t: Math.random(),
-          dir: Math.random() > 0.5 ? 1 : -1,
-          speed: 0.24 + Math.random() * 0.3,
-        })
-      }
     }
 
-    for (let i = this.#packets.length - 1; i >= 0; i--) {
-      if (!wanted.has(this.#packets[i]!.node)) this.#packets.splice(i, 1)
+    for (let i = this.#motes.length - 1; i >= 0; i--) {
+      if (!wanted.has(this.#motes[i]!.node)) this.#motes.splice(i, 1)
     }
   }
 
-  /** Send a fast mote from the core to a node, for a scheduling decision. */
+  /** A scheduling decision leaving the control plane: core to node, fast. */
   dispatch(node: string): void {
-    if (!this.#links.has(node)) return
-    this.#packets.push({ node, t: 0, dir: 1, speed: 1.5 })
+    if (!this.#links.has(node) || this.#motes.length >= CAPACITY) return
+    this.#motes.push({ node, t: 0, dir: 1, speed: 1.5 })
+  }
+
+  /**
+   * A kubelet reporting in: node to core, unhurried. This is the cluster's
+   * pulse, so when a node dies its link simply falls silent.
+   */
+  heartbeat(node: string): void {
+    if (!this.#links.has(node) || this.#motes.length >= CAPACITY) return
+    this.#motes.push({ node, t: 1, dir: -1, speed: 0.5 })
   }
 
   update(
@@ -97,22 +101,22 @@ export class LinkField {
     }
 
     let i = 0
-    for (const pk of this.#packets) {
-      pk.t += pk.speed * ctx.dt * pk.dir
-      if (pk.t > 1 || pk.t < 0) {
-        // a dispatched mote settles into the ambient flow once it lands
-        if (pk.speed > 1) pk.speed = 0.24 + Math.random() * 0.3
-        pk.t = Math.min(Math.max(pk.t, 0), 1)
-        pk.dir *= -1
+    for (let k = this.#motes.length - 1; k >= 0; k--) {
+      const mote = this.#motes[k]!
+      mote.t += mote.speed * ctx.dt * mote.dir
+      if (mote.t > 1 || mote.t < 0) {
+        this.#motes.splice(k, 1)
+        continue
       }
 
-      const target = positions.get(pk.node)
+      const target = positions.get(mote.node)
       if (target === undefined || i >= CAPACITY) continue
 
-      this.#a.set(0, 0, 0).lerp(target, pk.t)
-      this.#a.z += Math.sin(pk.t * Math.PI) * 0.25
+      this.#a.set(0, 0, 0).lerp(target, mote.t)
+      this.#a.z += Math.sin(mote.t * Math.PI) * 0.25
       this.#dummy.position.copy(this.#a)
-      const s = (0.6 + Math.sin(pk.t * Math.PI) * 0.7) * (joins.get(pk.node) ?? 0)
+      // fade in and out at the ends so motes arrive and depart, never blink
+      const s = (0.35 + Math.sin(mote.t * Math.PI) * 0.95) * (joins.get(mote.node) ?? 0)
       this.#dummy.scale.setScalar(Math.max(s, 0.001))
       this.#dummy.updateMatrix()
       this.#mesh.setMatrixAt(i++, this.#dummy.matrix)

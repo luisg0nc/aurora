@@ -3,6 +3,8 @@ import {
   KubeConfig,
   makeInformer,
   type Informer,
+  CoordinationV1Api,
+  type V1Lease,
   type V1Node,
   type V1Pod,
 } from '@kubernetes/client-node'
@@ -11,6 +13,7 @@ import { adaptNode, adaptPod } from './adapt.js'
 import { collectMetrics, parseCpu, parseMemory, type Capacity } from './metrics.js'
 
 const METRICS_MS = 5000
+const LEASE_NAMESPACE = 'kube-node-lease'
 const RESTART_MS = 3000
 
 export class LiveCluster implements ClusterSource {
@@ -20,6 +23,9 @@ export class LiveCluster implements ClusterSource {
   readonly #podUids = new Map<string, string>()
   #nodeInformer: Informer<V1Node> | null = null
   #podInformer: Informer<V1Pod> | null = null
+  #leaseInformer: Informer<V1Lease> | null = null
+  /** last seen renewTime per node, so a re-list is not a burst of beats */
+  readonly #renewals = new Map<string, string>()
   #metricsTimer: ReturnType<typeof setInterval> | null = null
   #stopped = false
 
@@ -79,8 +85,34 @@ export class LiveCluster implements ClusterSource {
       if (uid !== undefined) sink.removePod(uid)
     })
 
+    // kubelet leases: the cluster's pulse. A node stops renewing the moment
+    // its kubelet dies, which is well before the Ready condition flips, so
+    // the scene can show the silence before it shows the failure.
+    const leases = makeInformer(
+      this.#kc,
+      `/apis/coordination.k8s.io/v1/namespaces/${LEASE_NAMESPACE}/leases`,
+      () => this.#kc.makeApiClient(CoordinationV1Api).listNamespacedLease({ namespace: LEASE_NAMESPACE }),
+    )
+    this.#leaseInformer = leases
+
+    const beat = (l: V1Lease): void => {
+      const name = l.metadata?.name
+      const renew = l.spec?.renewTime
+      if (name === undefined || renew === undefined) return
+      const at = new Date(renew).toISOString()
+      if (this.#renewals.get(name) === at) return
+      this.#renewals.set(name, at)
+      sink.heartbeat(name)
+    }
+    leases.on('add', beat)
+    leases.on('update', beat)
+    leases.on('delete', (l) => {
+      const name = l.metadata?.name
+      if (name !== undefined) this.#renewals.delete(name)
+    })
+
     // a watch dying is routine; restart it and keep the last good model on screen
-    for (const informer of [nodes, pods]) {
+    for (const informer of [nodes, pods, leases]) {
       informer.on('error', (err: unknown) => {
         if (this.#stopped) return
         console.warn('informer error, restarting shortly', err)
@@ -92,6 +124,7 @@ export class LiveCluster implements ClusterSource {
 
     await nodes.start()
     await pods.start()
+    await leases.start()
     sink.synced()
 
     const poll = async (): Promise<void> => {
@@ -114,5 +147,6 @@ export class LiveCluster implements ClusterSource {
     this.#metricsTimer = null
     await this.#nodeInformer?.stop()
     await this.#podInformer?.stop()
+    await this.#leaseInformer?.stop()
   }
 }

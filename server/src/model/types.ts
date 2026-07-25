@@ -27,6 +27,8 @@ export interface SourceSink {
   removeNode(name: string): void
   upsertPod(obs: PodObservation): void
   removePod(uid: string): void
+  /** a node's kubelet renewed its lease */
+  heartbeat(node: string): void
   /** called once the initial list is applied; events are suppressed until then */
   synced(): void
   metrics(view: MetricsView): void
