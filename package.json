@@ -1,0 +1,27 @@
+{
+  "name": "aurora",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "server",
+    "web"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "concurrently -n server,web -c cyan,magenta \"npm run dev -w @aurora/server\" \"npm run dev -w @aurora/web\"",
+    "build": "npm run build -w @aurora/web && npm run build -w @aurora/server",
+    "test": "vitest run",
+    "typecheck": "tsc -b server web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.10"
+  },
+  "allowScripts": {
+    "esbuild@0.28.1": true
+  }
+}
