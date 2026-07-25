@@ -1,0 +1,124 @@
+import * as THREE from 'three'
+import type { NodeView } from '../../../shared/protocol.js'
+import type { ClusterState } from '../state/cluster.js'
+import { HUES, ORBIT_RATE, REDUCED_MOTION, RING_RADIUS, clamp01, smooth } from '../theme.js'
+import type { CoreObject } from './coreObject.js'
+import { LinkField } from './links.js'
+import { NodeObject } from './nodeObject.js'
+import { ringSlots } from './ringSlots.js'
+import type { FrameContext, World } from './world.js'
+
+/** Coprime with the 8-hue palette, so successive nodes land far apart on it. */
+const HUE_STRIDE = 3
+
+const JOIN_DELAY = 0.75
+const JOIN_STAGGER = 0.24
+const JOIN_DURATION = 0.85
+
+/**
+ * Reconciles cluster node membership into NodeObjects and drives their
+ * layout. The only module that knows nodes live on a ring.
+ */
+export class Ring {
+  readonly nodes = new Map<string, NodeObject>()
+
+  readonly #world: World
+  readonly #core: CoreObject
+  readonly #state: ClusterState
+  readonly #links: LinkField
+  readonly #positions = new Map<string, THREE.Vector3>()
+  readonly #joins = new Map<string, number>()
+  /** when each node's join animation should start, in scene seconds */
+  readonly #joinAt = new Map<string, number>()
+  #order: string[] = []
+  #orbit = 0
+  #hueCursor = 0
+  #now = 0
+
+  constructor(world: World, core: CoreObject, state: ClusterState) {
+    this.#world = world
+    this.#core = core
+    this.#state = state
+    this.#links = new LinkField(world.rig)
+    state.onChange(() => this.reconcile())
+  }
+
+  get links(): LinkField {
+    return this.#links
+  }
+
+  positionOf(name: string): THREE.Vector3 | null {
+    return this.#positions.get(name) ?? null
+  }
+
+  /** Worker nodes only; the control plane is the core, not a ring slot. */
+  #workers(): NodeView[] {
+    return [...this.#state.nodes.values()]
+      .filter((n) => n.role !== 'control-plane')
+      .sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  reconcile(): void {
+    const workers = this.#workers()
+    const wanted = new Set(workers.map((n) => n.name))
+
+    for (const [name, obj] of this.nodes) {
+      if (wanted.has(name)) continue
+      obj.dispose()
+      this.nodes.delete(name)
+      this.#positions.delete(name)
+      this.#joins.delete(name)
+      this.#joinAt.delete(name)
+    }
+
+    for (const [i, view] of workers.entries()) {
+      const existing = this.nodes.get(view.name)
+      if (existing !== undefined) {
+        existing.setView(view)
+        continue
+      }
+      // stride across the palette so a small cluster gets distinct hues
+      // rather than three neighbouring shades of orange
+      const hue = HUES[(this.#hueCursor++ * HUE_STRIDE) % HUES.length]!
+      const obj = new NodeObject(view, hue)
+      this.#world.rig.add(obj.object)
+      this.nodes.set(view.name, obj)
+      this.#positions.set(view.name, new THREE.Vector3())
+      this.#joinAt.set(view.name, this.#now + JOIN_DELAY + i * JOIN_STAGGER)
+    }
+
+    this.#order = workers.map((n) => n.name)
+    this.#links.sync(this.#order)
+  }
+
+  update(ctx: FrameContext): void {
+    this.#now = ctx.t
+    const slots = ringSlots(this.#order.length)
+    if (!REDUCED_MOTION) this.#orbit += ctx.dt * ORBIT_RATE
+
+    let focusBlend = 0
+    for (const obj of this.nodes.values()) focusBlend = Math.max(focusBlend, obj.focus)
+
+    for (const [i, name] of this.#order.entries()) {
+      const obj = this.nodes.get(name)
+      if (obj === undefined) continue
+
+      const startAt = this.#joinAt.get(name) ?? ctx.t
+      obj.join = REDUCED_MOTION ? 1 : smooth(clamp01((ctx.t - startAt) / JOIN_DURATION))
+
+      const load = this.#state.metrics.nodes[name]?.cpuPercent ?? 0
+      obj.update(ctx, {
+        angle: slots[i]! + this.#orbit,
+        radius: RING_RADIUS,
+        dim: focusBlend * 0.65 * (1 - obj.focus),
+        breath: 0.3 + clamp01(load / 100) * 0.9,
+      })
+
+      this.#positions.get(name)?.copy(obj.object.position)
+      this.#joins.set(name, obj.join * (1 - obj.fray * 0.92))
+    }
+
+    this.#links.update(ctx, this.#positions, this.#joins, focusBlend * 0.65)
+    void this.#core
+  }
+}
