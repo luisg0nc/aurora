@@ -220,25 +220,54 @@ export class FakeCluster implements ClusterSource {
     }
   }
 
+  // Unhealthy states are biased to be transient: a plain coin-flip toggle
+  // random-walks into a permanently sick cluster, which is neither
+  // realistic nor nice to look at.
   #flipReady(): void {
     // never the control plane; a dead core is not an interesting picture
+    const sick = NODE_NAMES.slice(1).filter((n) => this.#nodes.get(n)?.ready === false)
+    if (sick.length > 0 && this.#rand() < 0.75) {
+      const name = sick[Math.floor(this.#rand() * sick.length)]!
+      this.#nodes.get(name)!.ready = true
+      this.#emitNode(name)
+      return
+    }
+    if (sick.length >= 2) return
     const name = NODE_NAMES[1 + Math.floor(this.#rand() * 3)]!
     const state = this.#nodes.get(name)!
-    state.ready = !state.ready
+    if (!state.ready) return
+    state.ready = false
     this.#emitNode(name)
   }
 
   #flipPressure(): void {
+    const stressed = NODE_NAMES.filter((n) => (this.#nodes.get(n)?.pressure.length ?? 0) > 0)
+    if (stressed.length > 0 && this.#rand() < 0.7) {
+      const name = stressed[Math.floor(this.#rand() * stressed.length)]!
+      this.#nodes.get(name)!.pressure = []
+      this.#emitNode(name)
+      return
+    }
     const name = NODE_NAMES[Math.floor(this.#rand() * NODE_NAMES.length)]!
     const state = this.#nodes.get(name)!
-    state.pressure = state.pressure.length > 0 ? [] : this.#rand() < 0.6 ? ['memory'] : ['disk']
+    if (state.pressure.length > 0) return
+    state.pressure = this.#rand() < 0.6 ? ['memory'] : ['disk']
     this.#emitNode(name)
   }
 
   #flipCordon(): void {
+    const cordoned = NODE_NAMES.slice(1).filter((n) => this.#nodes.get(n)?.schedulable === false)
+    if (cordoned.length > 0 && this.#rand() < 0.8) {
+      const name = cordoned[Math.floor(this.#rand() * cordoned.length)]!
+      this.#nodes.get(name)!.schedulable = true
+      this.#emitNode(name)
+      return
+    }
+    if (cordoned.length >= 1) return
     const name = NODE_NAMES[1 + Math.floor(this.#rand() * 3)]!
     const state = this.#nodes.get(name)!
-    state.schedulable = !state.schedulable
+    if (!state.schedulable) return
+    state.schedulable = false
     this.#emitNode(name)
   }
 

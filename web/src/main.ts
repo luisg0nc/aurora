@@ -2,6 +2,7 @@ import './style.css'
 import type { SemanticEvent } from '../../shared/protocol.js'
 import { AuroraSocket } from './net/socket.js'
 import { Effects } from './scene/anim/effects.js'
+import { dispatchNodeEvent } from './scene/anim/node/index.js'
 import { dispatchPodEvent } from './scene/anim/pod/index.js'
 import { AnimQueue } from './scene/anim/queue.js'
 import type { AnimContext } from './scene/anim/types.js'
@@ -54,7 +55,7 @@ function handleEvents(events: SemanticEvent[]): void {
       duration: 0,
       onUpdate: () => {},
       onDone: () => {
-        dispatchPodEvent(event, animCtx)
+        if (!dispatchPodEvent(event, animCtx)) dispatchNodeEvent(event, animCtx)
       },
     })),
     45,
