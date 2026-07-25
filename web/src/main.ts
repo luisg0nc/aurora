@@ -1,6 +1,7 @@
 import './style.css'
 import * as THREE from 'three'
 import type { SemanticEvent } from '../../shared/protocol.js'
+import { connectionTint } from './net/health.js'
 import { AuroraSocket } from './net/socket.js'
 import { Effects } from './scene/anim/effects.js'
 import { dispatchNodeEvent } from './scene/anim/node/index.js'
@@ -76,6 +77,8 @@ const focusPos = new THREE.Vector3()
 const projected = new THREE.Vector3()
 let selected: Picked | null = null
 let lastPanelRefresh = 0
+/** when the socket went away, or null while connected */
+let offlineSince: number | null = null
 
 /** Recomputes the framing target; called every frame so focus tracks motion. */
 function trackFocus(): boolean {
@@ -152,6 +155,10 @@ world.add((ctx) => {
     }
   }
   cameraRig.update(ctx)
+
+  world.setDesaturation(
+    offlineSince === null ? 0 : connectionTint((performance.now() - offlineSince) / 1000),
+  )
 })
 world.start()
 
@@ -161,5 +168,7 @@ world.start()
 const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`
 new AuroraSocket(url, {
   onMessage: (m) => handleEvents(state.apply(m)),
-  onStatus: (s) => console.info('socket', s),
+  onStatus: (s) => {
+    offlineSince = s === 'open' ? null : (offlineSince ?? performance.now())
+  },
 }).connect()

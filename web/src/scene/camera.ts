@@ -6,8 +6,13 @@ export const MAX_DISTANCE = 26
 
 const POLE_MARGIN = 0.08
 const DRAG_SPEED = 0.005
-const IDLE_MS = 6000
-const AMBIENT_RATE = 0.02
+/**
+ * The ambient camera sways rather than orbits. Unbounded rotation eventually
+ * brings the ring edge-on, where it collapses into a line and the whole
+ * composition is lost. The rig's own spin supplies the continuous motion.
+ */
+const AMBIENT_RATE = 0.06
+const AMBIENT_SWAY = 0.28
 
 export interface OrbitState {
   theta: number
@@ -27,8 +32,8 @@ export function applyDrag(state: OrbitState, dx: number, dy: number): OrbitState
 
 /**
  * Damped orbit camera. Input writes a target; the frame loop eases the live
- * values toward it, so nothing ever snaps. After a spell without input the
- * ambient drift resumes and Aurora goes back to being a wall piece.
+ * values toward it, so nothing ever snaps. A slow sway rides on top at all
+ * times, so Aurora keeps breathing whether or not anyone is touching it.
  */
 export class CameraRig {
   readonly #camera: THREE.PerspectiveCamera
@@ -37,18 +42,14 @@ export class CameraRig {
   readonly #offset = new THREE.Vector3()
   #target: OrbitState = { theta: 0, phi: 1.25, distance: 9 }
   #live: OrbitState = { theta: 0, phi: 1.25, distance: 9 }
-  #lastInput = -Infinity
   #dragging: 'orbit' | 'pan' | null = null
   #lastX = 0
   #lastY = 0
+  #ambientPhase = 0
 
   constructor(camera: THREE.PerspectiveCamera, dom: HTMLElement) {
     this.#camera = camera
     this.#attach(dom)
-  }
-
-  get idle(): boolean {
-    return performance.now() - this.#lastInput > IDLE_MS
   }
 
   focusOn(target: THREE.Vector3, distance: number): void {
@@ -68,7 +69,6 @@ export class CameraRig {
       this.#dragging = e.button === 2 || e.shiftKey ? 'pan' : 'orbit'
       this.#lastX = e.clientX
       this.#lastY = e.clientY
-      this.#lastInput = performance.now()
       dom.setPointerCapture(e.pointerId)
     })
 
@@ -78,7 +78,6 @@ export class CameraRig {
       const dy = e.clientY - this.#lastY
       this.#lastX = e.clientX
       this.#lastY = e.clientY
-      this.#lastInput = performance.now()
 
       if (this.#dragging === 'orbit') {
         this.#target = applyDrag(this.#target, dx, dy)
@@ -101,7 +100,6 @@ export class CameraRig {
       'wheel',
       (e) => {
         e.preventDefault()
-        this.#lastInput = performance.now()
         this.#target.distance = clampDistance(this.#target.distance * (1 + Math.sign(e.deltaY) * 0.12))
       },
       { passive: false },
@@ -109,10 +107,11 @@ export class CameraRig {
   }
 
   update(ctx: FrameContext): void {
-    if (this.idle) this.#target.theta += ctx.dt * AMBIENT_RATE
+    this.#ambientPhase += ctx.dt * AMBIENT_RATE
+    const sway = Math.sin(this.#ambientPhase) * AMBIENT_SWAY
 
     const k = ctx.ease(0.08)
-    this.#live.theta += (this.#target.theta - this.#live.theta) * k
+    this.#live.theta += (this.#target.theta + sway - this.#live.theta) * k
     this.#live.phi += (this.#target.phi - this.#live.phi) * k
     this.#live.distance += (this.#target.distance - this.#live.distance) * k
     this.#look.lerp(this.#lookTarget, k)
