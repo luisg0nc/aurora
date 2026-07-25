@@ -1,0 +1,35 @@
+:root {
+  --bg: #211f1e;
+  --panel: #292625;
+  --text: #f2efe9;
+  --muted: #9b948b;
+  --line: rgba(242, 239, 233, 0.14);
+  --red: #ff4b3a;
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: 'Inter Tight', ui-sans-serif, system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  overflow: hidden;
+}
+
+#aurora {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  cursor: grab;
+}
+
+#aurora:active {
+  cursor: grabbing;
+}
