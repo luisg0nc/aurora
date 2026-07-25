@@ -14,6 +14,7 @@ import { PodField } from './scene/podField.js'
 import { Ring } from './scene/ring.js'
 import { World } from './scene/world.js'
 import { ClusterState } from './state/cluster.js'
+import { InfoPanel } from './ui/panel.js'
 import { REDUCED_MOTION, clamp01, smooth } from './theme.js'
 
 const canvas = document.getElementById('aurora') as HTMLCanvasElement
@@ -22,6 +23,7 @@ const world = new World(canvas)
 const core = new CoreObject(world.rig)
 const ring = new Ring(world, core, state)
 const cameraRig = new CameraRig(world.camera, canvas)
+const panel = new InfoPanel(state)
 
 // the control plane runs pods too, so it gets a shell of its own
 const corePods = new PodField(core.object, world.rig, state)
@@ -71,7 +73,9 @@ function handleEvents(events: SemanticEvent[]): void {
 
 // ── focus ────────────────────────────────────────────────────────────
 const focusPos = new THREE.Vector3()
+const projected = new THREE.Vector3()
 let selected: Picked | null = null
+let lastPanelRefresh = 0
 
 /** Recomputes the framing target; called every frame so focus tracks motion. */
 function trackFocus(): boolean {
@@ -79,7 +83,7 @@ function trackFocus(): boolean {
 
   if (selected.kind === 'core') {
     core.object.getWorldPosition(focusPos)
-    cameraRig.focusOn(focusPos, 3.2)
+    cameraRig.focusOn(focusPos, 5.0)
     return true
   }
 
@@ -87,14 +91,14 @@ function trackFocus(): boolean {
     const node = ring.nodes.get(selected.name)
     if (node === undefined) return false
     node.object.getWorldPosition(focusPos)
-    cameraRig.focusOn(focusPos, 2.6)
+    cameraRig.focusOn(focusPos, 4.2)
     return true
   }
 
   const field = fieldFor(selected.uid)
   if (field === null || !field.rigPositionOf(selected.uid, focusPos)) return false
   world.rig.localToWorld(focusPos)
-  cameraRig.focusOn(focusPos, 1.9)
+  cameraRig.focusOn(focusPos, 1.7)
   return true
 }
 
@@ -102,12 +106,16 @@ function select(picked: Picked | null): void {
   selected = picked
   if (picked === null) {
     cameraRig.release()
+    panel.hide()
     return
   }
   if (!trackFocus()) {
     selected = null
     cameraRig.release()
+    panel.hide()
+    return
   }
+  panel.show(picked)
 }
 
 new Picker(world, select).attach(canvas)
@@ -134,10 +142,21 @@ world.add((ctx) => {
   queue.update(ctx)
   effects.update(ctx)
 
-  trackFocus()
+  if (trackFocus()) {
+    projected.copy(focusPos).project(world.camera)
+    panel.track((projected.x * 0.5 + 0.5) * innerWidth, (-projected.y * 0.5 + 0.5) * innerHeight)
+    // metrics land every 5s; repaint at 2Hz so ages tick over too
+    if (ctx.t - lastPanelRefresh > 0.5) {
+      lastPanelRefresh = ctx.t
+      panel.refresh()
+    }
+  }
   cameraRig.update(ctx)
 })
 world.start()
+
+// tooling handle, the way luisg.me exposes window.__cluster
+;(window as unknown as Record<string, unknown>)['__aurora'] = { state, world, ring, core, select }
 
 const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`
 new AuroraSocket(url, {
