@@ -1,4 +1,5 @@
 import './style.css'
+import * as THREE from 'three'
 import type { SemanticEvent } from '../../shared/protocol.js'
 import { AuroraSocket } from './net/socket.js'
 import { Effects } from './scene/anim/effects.js'
@@ -6,7 +7,9 @@ import { dispatchNodeEvent } from './scene/anim/node/index.js'
 import { dispatchPodEvent } from './scene/anim/pod/index.js'
 import { AnimQueue } from './scene/anim/queue.js'
 import type { AnimContext } from './scene/anim/types.js'
+import { CameraRig } from './scene/camera.js'
 import { CoreObject } from './scene/coreObject.js'
+import { Picker, type Picked } from './scene/picking.js'
 import { PodField } from './scene/podField.js'
 import { Ring } from './scene/ring.js'
 import { World } from './scene/world.js'
@@ -18,6 +21,7 @@ const state = new ClusterState()
 const world = new World(canvas)
 const core = new CoreObject(world.rig)
 const ring = new Ring(world, core, state)
+const cameraRig = new CameraRig(world.camera, canvas)
 
 // the control plane runs pods too, so it gets a shell of its own
 const corePods = new PodField(core.object, world.rig, state)
@@ -32,18 +36,20 @@ state.onChange(() => {
 const queue = new AnimQueue()
 const effects = new Effects(world.rig)
 
+const fieldFor = (uid: string): PodField | null => {
+  const node = state.pods.get(uid)?.node
+  if (node === undefined || node === null) return null
+  if (node === controlPlane()) return corePods
+  return ring.podFields.get(node) ?? null
+}
+
 const animCtx: AnimContext = {
   queue,
   ring,
   core,
   state,
   effects,
-  fieldFor: (uid) => {
-    const node = state.pods.get(uid)?.node
-    if (node === undefined || node === null) return null
-    if (node === controlPlane()) return corePods
-    return ring.podFields.get(node) ?? null
-  },
+  fieldFor,
   nodePosition: (name) => (name === controlPlane() ? core.object.position : ring.positionOf(name)),
 }
 
@@ -63,13 +69,73 @@ function handleEvents(events: SemanticEvent[]): void {
   )
 }
 
+// ── focus ────────────────────────────────────────────────────────────
+const focusPos = new THREE.Vector3()
+let selected: Picked | null = null
+
+/** Recomputes the framing target; called every frame so focus tracks motion. */
+function trackFocus(): boolean {
+  if (selected === null) return false
+
+  if (selected.kind === 'core') {
+    core.object.getWorldPosition(focusPos)
+    cameraRig.focusOn(focusPos, 3.2)
+    return true
+  }
+
+  if (selected.kind === 'node') {
+    const node = ring.nodes.get(selected.name)
+    if (node === undefined) return false
+    node.object.getWorldPosition(focusPos)
+    cameraRig.focusOn(focusPos, 2.6)
+    return true
+  }
+
+  const field = fieldFor(selected.uid)
+  if (field === null || !field.rigPositionOf(selected.uid, focusPos)) return false
+  world.rig.localToWorld(focusPos)
+  cameraRig.focusOn(focusPos, 1.9)
+  return true
+}
+
+function select(picked: Picked | null): void {
+  selected = picked
+  if (picked === null) {
+    cameraRig.release()
+    return
+  }
+  if (!trackFocus()) {
+    selected = null
+    cameraRig.release()
+  }
+}
+
+new Picker(world, select).attach(canvas)
+
+// drop focus if the thing being watched disappears
+state.onChange((change) => {
+  if (selected?.kind === 'pod' && change.removedPods.includes(selected.uid)) select(null)
+  if (selected?.kind === 'node' && change.removedNodes.includes(selected.name)) select(null)
+})
+
 world.add((ctx) => {
   const boot = REDUCED_MOTION ? 1 : smooth(clamp01(ctx.t / 0.55))
+
+  // ease the focus blend so the chosen object grows and its peers dim
+  for (const [name, node] of ring.nodes) {
+    const want = selected?.kind === 'node' && selected.name === name ? 1 : 0
+    node.focus += (want - node.focus) * ctx.ease(0.06)
+  }
+  core.setFocus(selected?.kind === 'core' ? 1 : 0)
+
   core.update(ctx, boot)
   ring.update(ctx)
   corePods.update(ctx, 0)
   queue.update(ctx)
   effects.update(ctx)
+
+  trackFocus()
+  cameraRig.update(ctx)
 })
 world.start()
 

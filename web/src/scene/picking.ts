@@ -1,0 +1,72 @@
+import * as THREE from 'three'
+import type { PodField } from './podField.js'
+import type { World } from './world.js'
+
+export type Picked =
+  | { kind: 'core' }
+  | { kind: 'node'; name: string }
+  | { kind: 'pod'; uid: string }
+
+/** Movement beyond this many pixels is a camera drag, not a selection. */
+const DRAG_SLOP = 5
+
+export class Picker {
+  readonly #world: World
+  readonly #onPick: (picked: Picked | null) => void
+  readonly #raycaster = new THREE.Raycaster()
+  readonly #pointer = new THREE.Vector2()
+  #downX = 0
+  #downY = 0
+
+  constructor(world: World, onPick: (picked: Picked | null) => void) {
+    this.#world = world
+    this.#onPick = onPick
+  }
+
+  attach(dom: HTMLElement): void {
+    dom.addEventListener('pointerdown', (e) => {
+      this.#downX = e.clientX
+      this.#downY = e.clientY
+    })
+
+    dom.addEventListener('pointerup', (e) => {
+      if (Math.hypot(e.clientX - this.#downX, e.clientY - this.#downY) > DRAG_SLOP) return
+      this.#onPick(this.#pick(e.clientX, e.clientY))
+    })
+
+    addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') this.#onPick(null)
+    })
+  }
+
+  #pick(clientX: number, clientY: number): Picked | null {
+    this.#pointer.set((clientX / innerWidth) * 2 - 1, -(clientY / innerHeight) * 2 + 1)
+    this.#raycaster.setFromCamera(this.#pointer, this.#world.camera)
+
+    for (const hit of this.#raycaster.intersectObject(this.#world.rig, true)) {
+      const field = hit.object.userData['podField'] as PodField | undefined
+      if (field !== undefined) {
+        if (hit.instanceId === undefined) continue
+        const uid = uidForSlot(field, hit.instanceId)
+        if (uid !== null) return { kind: 'pod', uid }
+        continue
+      }
+
+      // walk up to whichever ancestor carries the pick tag
+      let o: THREE.Object3D | null = hit.object
+      while (o !== null) {
+        const tag = o.userData['pick'] as Picked | undefined
+        if (tag !== undefined) return tag
+        o = o.parent
+      }
+    }
+    return null
+  }
+}
+
+function uidForSlot(field: PodField, slot: number): string | null {
+  for (const uid of field.uids()) {
+    if (field.slotOf(uid) === slot) return uid
+  }
+  return null
+}
