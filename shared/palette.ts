@@ -20,3 +20,22 @@ export function hueFor(namespace: string): number {
   }
   return HUES[h % HUES.length]!
 }
+
+/** Scale a colour toward black without shifting its hue. */
+export function dim(hex: number, factor: number): number {
+  const r = Math.round(((hex >> 16) & 0xff) * factor)
+  const g = Math.round(((hex >> 8) & 0xff) * factor)
+  const b = Math.round((hex & 0xff) * factor)
+  return (r << 16) | (g << 8) | b
+}
+
+/**
+ * Sixteen namespace swatches: the eight taxonomy hues, then a dimmer variant
+ * of each. Eight is not enough for a real cluster, and a legend showing two
+ * namespaces with the same dot is worse than no legend. Every swatch still
+ * belongs to the existing family.
+ */
+export const NAMESPACE_SWATCHES: readonly number[] = [
+  ...HUES,
+  ...HUES.map((h) => dim(h, 0.62)),
+]
