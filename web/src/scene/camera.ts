@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Ambient } from './ambient.js'
 import type { FrameContext } from './world.js'
 
 export const MIN_DISTANCE = 1.6
@@ -13,10 +14,6 @@ const DRAG_SPEED = 0.005
  */
 const AMBIENT_RATE = 0.06
 const AMBIENT_SWAY = 0.28
-/** Quiet time before the sway starts winding back up. */
-const IDLE_MS = 2500
-/** How gently the sway accelerates back in, so it never grabs the camera. */
-const SPINUP = 0.02
 
 export interface OrbitState {
   theta: number
@@ -50,19 +47,13 @@ export class CameraRig {
   #dragging: 'orbit' | 'pan' | null = null
   #lastX = 0
   #lastY = 0
-  #lastInput = -Infinity
   #ambientPhase = 0
-  /** current sway speed; eases to zero while the user is driving */
-  #ambientSpeed = 0
+  readonly #ambient: Ambient
 
-  constructor(camera: THREE.PerspectiveCamera, dom: HTMLElement) {
+  constructor(camera: THREE.PerspectiveCamera, dom: HTMLElement, ambient: Ambient) {
     this.#camera = camera
+    this.#ambient = ambient
     this.#attach(dom)
-  }
-
-  /** True while a pointer is down, even if it is being held still. */
-  #driving(): boolean {
-    return this.#dragging !== null
   }
 
   focusOn(target: THREE.Vector3, distance: number): void {
@@ -82,7 +73,7 @@ export class CameraRig {
       this.#dragging = e.button === 2 || e.shiftKey ? 'pan' : 'orbit'
       this.#lastX = e.clientX
       this.#lastY = e.clientY
-      this.#lastInput = performance.now()
+      this.#ambient.setHeld(true)
       dom.setPointerCapture(e.pointerId)
     })
 
@@ -92,7 +83,7 @@ export class CameraRig {
       const dy = e.clientY - this.#lastY
       this.#lastX = e.clientX
       this.#lastY = e.clientY
-      this.#lastInput = performance.now()
+      this.#ambient.note()
 
       if (this.#dragging === 'orbit') {
         this.#target = applyDrag(this.#target, dx, dy)
@@ -106,7 +97,7 @@ export class CameraRig {
 
     const stop = (e: PointerEvent): void => {
       this.#dragging = null
-      this.#lastInput = performance.now()
+      this.#ambient.setHeld(false)
       if (dom.hasPointerCapture(e.pointerId)) dom.releasePointerCapture(e.pointerId)
     }
     dom.addEventListener('pointerup', stop)
@@ -116,7 +107,7 @@ export class CameraRig {
       'wheel',
       (e) => {
         e.preventDefault()
-        this.#lastInput = performance.now()
+        this.#ambient.note()
         this.#target.distance = clampDistance(this.#target.distance * (1 + Math.sign(e.deltaY) * 0.12))
       },
       { passive: false },
@@ -124,16 +115,9 @@ export class CameraRig {
   }
 
   update(ctx: FrameContext): void {
-    // The sway yields to the user, asymmetrically: it cuts out the instant
-    // they touch the camera, and only creeps back after a few quiet seconds.
-    // Easing it down as well would leave it drifting under their hand for a
-    // second, which reads as the camera fighting them. Freezing the phase
-    // rather than the offset means it resumes where it stopped, no snap.
-    const idle = !this.#driving() && performance.now() - this.#lastInput > IDLE_MS
-    this.#ambientSpeed = idle
-      ? this.#ambientSpeed + (AMBIENT_RATE - this.#ambientSpeed) * ctx.ease(SPINUP)
-      : 0
-    this.#ambientPhase += ctx.dt * this.#ambientSpeed
+    // Freezing the phase rather than the offset means the sway resumes from
+    // where it stopped instead of snapping back to centre.
+    this.#ambientPhase += ctx.dt * AMBIENT_RATE * this.#ambient.level
     const sway = Math.sin(this.#ambientPhase) * AMBIENT_SWAY
 
     const k = ctx.ease(0.08)

@@ -23,7 +23,7 @@ const state = new ClusterState()
 const world = new World(canvas)
 const core = new CoreObject(world.rig)
 const ring = new Ring(world, core, state)
-const cameraRig = new CameraRig(world.camera, canvas)
+const cameraRig = new CameraRig(world.camera, canvas, world.ambient)
 const panel = new InfoPanel(state)
 
 // the control plane runs pods too, so it gets a shell of its own
@@ -141,7 +141,7 @@ world.add((ctx) => {
 
   core.update(ctx, boot)
   ring.update(ctx)
-  corePods.update(ctx, 0)
+  corePods.update(ctx, 0, world.ambient.level)
   queue.update(ctx)
   effects.update(ctx)
 

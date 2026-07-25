@@ -175,14 +175,14 @@ export class PodField {
     return out.set(x, out.y, z).multiplyScalar(shellRadius(count))
   }
 
-  update(ctx: FrameContext, dim: number): void {
+  update(ctx: FrameContext, dim: number, ambient = 1): void {
     const count = Math.max(this.#slots.size, 1)
     const material = this.#mesh.material as THREE.MeshBasicMaterial
     material.opacity = 1 - dim
 
     let ordinal = 0
     for (const [uid, slot] of this.#slots) {
-      slot.phase += ctx.dt * 0.12
+      slot.phase += ctx.dt * 0.12 * ambient
       slot.alive += (slot.target - slot.alive) * ctx.ease(0.06)
       slot.offset.multiplyScalar(1 - ctx.ease(0.07))
 

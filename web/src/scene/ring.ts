@@ -107,7 +107,7 @@ export class Ring {
   update(ctx: FrameContext): void {
     this.#now = ctx.t
     const slots = ringSlots(this.#order.length)
-    if (!REDUCED_MOTION) this.#orbit += ctx.dt * ORBIT_RATE
+    if (!REDUCED_MOTION) this.#orbit += ctx.dt * ORBIT_RATE * this.#world.ambient.level
 
     let focusBlend = 0
     for (const obj of this.nodes.values()) focusBlend = Math.max(focusBlend, obj.focus)
@@ -127,7 +127,7 @@ export class Ring {
         breath: 0.3 + clamp01(load / 100) * 0.9,
       })
 
-      this.#podFields.get(name)?.update(ctx, focusBlend * 0.65 * (1 - obj.focus))
+      this.#podFields.get(name)?.update(ctx, focusBlend * 0.65 * (1 - obj.focus), this.#world.ambient.level)
       this.#positions.get(name)?.copy(obj.object.position)
       this.#joins.set(name, obj.join * (1 - obj.fray * 0.92))
     }

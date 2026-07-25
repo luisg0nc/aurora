@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { BG, FOG_FAR, FOG_NEAR, MUTED, REDUCED_MOTION, RIG_SPIN_RATE, easeFactor } from '../theme.js'
+import { Ambient } from './ambient.js'
 
 export interface FrameContext {
   /** seconds since start */
@@ -23,6 +24,8 @@ export class World {
   readonly scene = new THREE.Scene()
   readonly camera = new THREE.PerspectiveCamera(46, 1, 0.1, 60)
   readonly rig = new THREE.Group()
+  /** gates every automatic motion in the scene */
+  readonly ambient = new Ambient()
 
   readonly #renderer: THREE.WebGLRenderer
   readonly #start = performance.now()
@@ -102,8 +105,11 @@ export class World {
       ease: (k) => easeFactor(k, rawDt),
     }
 
+    // the ambient gate is resolved before anything reads it
+    this.ambient.update(ctx)
+
     // the slow drift that keeps the cluster feeling alive
-    if (!REDUCED_MOTION) this.rig.rotation.z += ctx.dt * RIG_SPIN_RATE
+    if (!REDUCED_MOTION) this.rig.rotation.z += ctx.dt * RIG_SPIN_RATE * this.ambient.level
 
     for (const fn of this.#frames) fn(ctx)
 
