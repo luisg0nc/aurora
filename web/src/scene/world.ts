@@ -25,7 +25,7 @@ export class World {
   readonly rig = new THREE.Group()
 
   readonly #renderer: THREE.WebGLRenderer
-  readonly #clock = new THREE.Clock()
+  readonly #start = performance.now()
   readonly #frames: FrameFn[] = []
   readonly #fog: THREE.Fog
   #lastT = 0
@@ -92,7 +92,7 @@ export class World {
   }
 
   #frame(): void {
-    const t = this.#clock.getElapsedTime()
+    const t = (performance.now() - this.#start) / 1000
     const rawDt = t - this.#lastT
     this.#lastT = t
     const ctx: FrameContext = {
