@@ -96,3 +96,28 @@
 .panel__leader[data-open='true'] {
   opacity: 1;
 }
+
+/*
+ * On a phone there is no room beside the object, and a floating panel would
+ * cover the very thing it describes. It becomes a bottom sheet instead, and
+ * the leader line stops making sense so it goes away.
+ */
+@media (max-width: 640px), (max-height: 520px) {
+  .panel {
+    left: 12px !important;
+    right: 12px;
+    top: auto !important;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    min-width: 0;
+    max-width: none;
+    transform: translateY(12px);
+  }
+
+  .panel[data-open='true'] {
+    transform: translateY(0);
+  }
+
+  .panel__leader {
+    display: none;
+  }
+}

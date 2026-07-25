@@ -21,6 +21,8 @@ interface Slot {
 }
 
 const GROWTH = 32
+/** scale for an instance that holds no pod; zero exactly can upset raycasts */
+const PARKED = 0.0001
 
 /**
  * The shell of pods orbiting one node, drawn as a single instanced mesh.
@@ -34,6 +36,7 @@ export class PodField {
   readonly #free: number[] = []
   readonly #dummy = new THREE.Object3D()
   readonly #v = new THREE.Vector3()
+  readonly #used = new Set<number>()
   #mesh: THREE.InstancedMesh
   #capacity = GROWTH
 
@@ -58,6 +61,17 @@ export class PodField {
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3)
     mesh.frustumCulled = false
     mesh.userData['podField'] = this
+
+    // Every instance starts parked. An untouched slot would otherwise render
+    // with the identity matrix and a zeroed colour: a full-size black cube
+    // sitting at the node's centre.
+    this.#dummy.position.set(0, 0, 0)
+    this.#dummy.rotation.set(0, 0, 0)
+    this.#dummy.scale.setScalar(PARKED)
+    this.#dummy.updateMatrix()
+    for (let i = 0; i < capacity; i++) mesh.setMatrixAt(i, this.#dummy.matrix)
+    mesh.instanceMatrix.needsUpdate = true
+
     return mesh
   }
 
@@ -180,6 +194,7 @@ export class PodField {
     const material = this.#mesh.material as THREE.MeshBasicMaterial
     material.opacity = 1 - dim
 
+    this.#used.clear()
     let ordinal = 0
     for (const [uid, slot] of this.#slots) {
       slot.phase += ctx.dt * 0.12 * ambient
@@ -199,6 +214,16 @@ export class PodField {
       this.#dummy.updateMatrix()
       this.#mesh.setMatrixAt(slot.index, this.#dummy.matrix)
       this.#mesh.setColorAt(slot.index, slot.color)
+      this.#used.add(slot.index)
+    }
+
+    // park whatever a departing pod left behind
+    this.#dummy.position.set(0, 0, 0)
+    this.#dummy.rotation.set(0, 0, 0)
+    this.#dummy.scale.setScalar(PARKED)
+    this.#dummy.updateMatrix()
+    for (let i = 0; i < this.#capacity; i++) {
+      if (!this.#used.has(i)) this.#mesh.setMatrixAt(i, this.#dummy.matrix)
     }
 
     this.#mesh.instanceMatrix.needsUpdate = true

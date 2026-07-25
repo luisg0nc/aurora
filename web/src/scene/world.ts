@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { BG, FOG_FAR, FOG_NEAR, MUTED, REDUCED_MOTION, RIG_SPIN_RATE, easeFactor } from '../theme.js'
+import { BG, FOG_NEAR_SCALE, FOG_SPAN, MUTED, REDUCED_MOTION, RIG_SPIN_RATE, easeFactor } from '../theme.js'
 import { Ambient } from './ambient.js'
 
 export interface FrameContext {
@@ -15,6 +15,9 @@ export interface FrameContext {
 export type FrameFn = (ctx: FrameContext) => void
 
 const DUST_COUNT = 320
+const DUST_COUNT_SMALL = 140
+
+const isSmallViewport = (): boolean => Math.min(innerWidth, innerHeight) < 620
 
 /**
  * Owns the renderer, the fog, the dust and the frame loop. Everything else
@@ -30,17 +33,23 @@ export class World {
   readonly #renderer: THREE.WebGLRenderer
   readonly #start = performance.now()
   readonly #frames: FrameFn[] = []
+  readonly #resizeHandlers: (() => void)[] = []
   readonly #fog: THREE.Fog
+  readonly #canvas: HTMLCanvasElement
   #lastT = 0
   #running = false
   #desaturation = 0
+  #viewDistance = 9
 
   constructor(canvas: HTMLCanvasElement) {
-    this.#renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
-    this.#renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+    this.#canvas = canvas
+    // phones have punishing pixel ratios; 1.6 still looks clean and keeps
+    // the frame budget sane on a Pi-class GPU
+    this.#renderer = new THREE.WebGLRenderer({ canvas, antialias: !isSmallViewport() })
+    this.#renderer.setPixelRatio(Math.min(devicePixelRatio, isSmallViewport() ? 1.6 : 2))
     this.#renderer.setClearColor(BG, 1)
 
-    this.#fog = new THREE.Fog(BG, FOG_NEAR, FOG_FAR)
+    this.#fog = new THREE.Fog(BG, 9, 22)
     this.scene.fog = this.#fog
     this.scene.add(this.rig)
     this.scene.add(this.#makeDust())
@@ -56,9 +65,19 @@ export class World {
     this.#frames.push(fn)
   }
 
+  /** Called after the renderer and camera have been resized. */
+  onResize(fn: () => void): void {
+    this.#resizeHandlers.push(fn)
+  }
+
   /** 0 = connected and vivid, 1 = the cluster has gone quiet. */
   setDesaturation(amount: number): void {
     this.#desaturation = amount
+  }
+
+  /** How far the camera currently sits, so the fog can track it. */
+  setViewDistance(distance: number): void {
+    this.#viewDistance = distance
   }
 
   start(): void {
@@ -74,9 +93,10 @@ export class World {
   }
 
   #makeDust(): THREE.Points {
+    const count = isSmallViewport() ? DUST_COUNT_SMALL : DUST_COUNT
     const geo = new THREE.BufferGeometry()
-    const pos = new Float32Array(DUST_COUNT * 3)
-    for (let i = 0; i < DUST_COUNT; i++) {
+    const pos = new Float32Array(count * 3)
+    for (let i = 0; i < count; i++) {
       pos[i * 3] = (Math.random() - 0.5) * 24
       pos[i * 3 + 1] = (Math.random() - 0.5) * 14
       pos[i * 3 + 2] = -3 - Math.random() * 14
@@ -89,9 +109,14 @@ export class World {
   }
 
   #resize(): void {
-    this.#renderer.setSize(innerWidth, innerHeight, false)
-    this.camera.aspect = innerWidth / innerHeight
+    // the canvas is sized in dvh, which does not match innerHeight while a
+    // mobile browser's chrome is sliding in and out
+    const w = this.#canvas.clientWidth || innerWidth
+    const h = this.#canvas.clientHeight || innerHeight
+    this.#renderer.setSize(w, h, false)
+    this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
+    for (const fn of this.#resizeHandlers) fn()
   }
 
   #frame(): void {
@@ -114,8 +139,9 @@ export class World {
     for (const fn of this.#frames) fn(ctx)
 
     // pulling the fog in is a cheap way to let the world recede into the dark
-    this.#fog.near = FOG_NEAR - this.#desaturation * 7
-    this.#fog.far = FOG_FAR - this.#desaturation * 9
+    const near = this.#viewDistance * FOG_NEAR_SCALE
+    this.#fog.near = near - this.#desaturation * near * 0.78
+    this.#fog.far = near + FOG_SPAN - this.#desaturation * (near * 0.78 + 9)
 
     this.#renderer.render(this.scene, this.camera)
   }

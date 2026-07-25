@@ -40,11 +40,28 @@ node server/dist/main.js     # uses your kubeconfig
 
 ## Interacting
 
-- Drag to orbit, scroll to zoom, right-drag or shift-drag to pan.
-- Every automatic motion stops the instant you touch the camera and eases
-  back a couple of seconds after you let go.
-- Click a node or a pod to fly the camera to it and open its panel.
-- Escape, or click empty space, to pull back out.
+**Mouse and trackpad**
+
+- Drag to orbit; a quick flick throws it and it coasts to a stop.
+- Scroll to zoom. A trackpad pinch (ctrl+wheel) gets a finer step.
+- Middle-drag, right-drag or shift-drag to pan.
+- `R` or `Home` recentres and re-frames.
+
+**Touch**
+
+- One finger orbits.
+- Two fingers pinch to zoom and drag to pan, at the same time.
+- Tap a node or pod to select it; a pinch never counts as a tap.
+
+Either way, clicking a node or a pod flies the camera to it and opens its
+panel, and Escape or a tap on empty space pulls back out. Every automatic
+motion stops the instant you touch the camera and eases back a couple of
+seconds after you let go.
+
+The camera frames itself to the viewport, so the whole cluster fits on a
+phone in portrait as well as on a wide monitor, and re-frames when the
+device rotates. On narrow screens the info panel becomes a bottom sheet
+rather than a floating card, so it never covers what it describes.
 
 ## How it fits together
 

@@ -9,6 +9,8 @@ export type Picked =
 
 /** Movement beyond this many pixels is a camera drag, not a selection. */
 const DRAG_SLOP = 5
+/** Fingers are imprecise and wobble on contact, so they get more room. */
+const TOUCH_SLOP = 14
 
 export class Picker {
   readonly #world: World
@@ -17,6 +19,10 @@ export class Picker {
   readonly #pointer = new THREE.Vector2()
   #downX = 0
   #downY = 0
+  /** how many pointers were down at once during this gesture */
+  #maxPointers = 0
+  #active = 0
+  #dom: HTMLElement | null = null
 
   constructor(world: World, onPick: (picked: Picked | null) => void) {
     this.#world = world
@@ -24,14 +30,31 @@ export class Picker {
   }
 
   attach(dom: HTMLElement): void {
+    this.#dom = dom
     dom.addEventListener('pointerdown', (e) => {
+      this.#active++
+      this.#maxPointers = Math.max(this.#maxPointers, this.#active)
+      if (this.#active > 1) return
       this.#downX = e.clientX
       this.#downY = e.clientY
     })
 
-    dom.addEventListener('pointerup', (e) => {
-      if (Math.hypot(e.clientX - this.#downX, e.clientY - this.#downY) > DRAG_SLOP) return
+    const end = (e: PointerEvent): void => {
+      this.#active = Math.max(0, this.#active - 1)
+      const multi = this.#maxPointers > 1
+      if (this.#active === 0) this.#maxPointers = 0
+      // a pinch is never a tap, however still the fingers ended up
+      if (multi) return
+
+      const slop = e.pointerType === 'touch' ? TOUCH_SLOP : DRAG_SLOP
+      if (Math.hypot(e.clientX - this.#downX, e.clientY - this.#downY) > slop) return
       this.#onPick(this.#pick(e.clientX, e.clientY))
+    }
+    dom.addEventListener('pointerup', end)
+    dom.addEventListener('pointercancel', (e) => {
+      this.#active = Math.max(0, this.#active - 1)
+      if (this.#active === 0) this.#maxPointers = 0
+      void e
     })
 
     addEventListener('keydown', (e) => {
@@ -40,7 +63,12 @@ export class Picker {
   }
 
   #pick(clientX: number, clientY: number): Picked | null {
-    this.#pointer.set((clientX / innerWidth) * 2 - 1, -(clientY / innerHeight) * 2 + 1)
+    const r = this.#dom?.getBoundingClientRect()
+    const left = r?.left ?? 0
+    const top = r?.top ?? 0
+    const width = r?.width ?? innerWidth
+    const height = r?.height ?? innerHeight
+    this.#pointer.set(((clientX - left) / width) * 2 - 1, -((clientY - top) / height) * 2 + 1)
     this.#raycaster.setFromCamera(this.#pointer, this.#world.camera)
 
     // links are Lines, whose default raycast threshold is a full world unit

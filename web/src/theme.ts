@@ -1,7 +1,13 @@
 export { BG, HUES, IVORY, LINK_GRAY, MUTED, PANEL, RED, hueFor } from '../../shared/palette.js'
 
-export const FOG_NEAR = 9
-export const FOG_FAR = 22
+/**
+ * Fog is measured from the camera, so a fixed range would swallow the
+ * cluster as soon as the camera pulls back to fit a narrow screen. Both
+ * ends track the viewing distance instead, keeping the depth cue identical
+ * at every zoom level.
+ */
+export const FOG_NEAR_SCALE = 1
+export const FOG_SPAN = 13
 
 /** Ring geometry, matching luisg.me Cluster3D. */
 export const RING_RADIUS = 2.5

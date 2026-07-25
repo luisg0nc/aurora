@@ -17,6 +17,8 @@ html,
 body {
   margin: 0;
   height: 100%;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
   background: var(--bg);
   color: var(--text);
   font-family: var(--sans);
@@ -26,8 +28,10 @@ body {
 #aurora {
   display: block;
   width: 100vw;
-  height: 100vh;
+  height: 100dvh;
   cursor: grab;
+  /* the canvas owns every gesture: no scroll chaining, no double-tap zoom */
+  touch-action: none;
 }
 
 #aurora:active {

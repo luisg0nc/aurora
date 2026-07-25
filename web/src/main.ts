@@ -26,6 +26,9 @@ const ring = new Ring(world, core, state)
 const cameraRig = new CameraRig(world.camera, canvas, world.ambient)
 const panel = new InfoPanel(state)
 
+// keep the whole cluster framed when the viewport changes, phone rotation included
+world.onResize(() => cameraRig.reframe())
+
 // the control plane runs pods too, so it gets a shell of its own
 const corePods = new PodField(core.object, world.rig, state)
 const controlPlane = (): string | null =>
@@ -165,6 +168,7 @@ world.add((ctx) => {
     }
   }
   cameraRig.update(ctx)
+  world.setViewDistance(cameraRig.distance)
 
   world.setDesaturation(
     offlineSince === null ? 0 : connectionTint((performance.now() - offlineSince) / 1000),
