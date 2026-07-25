@@ -12,6 +12,7 @@ import { CameraRig } from './scene/camera.js'
 import { CoreObject } from './scene/coreObject.js'
 import { Picker, type Picked } from './scene/picking.js'
 import { PodField } from './scene/podField.js'
+import { shareOfAllocatable } from './scene/metricsVisual.js'
 import { Ring } from './scene/ring.js'
 import { World } from './scene/world.js'
 import { ClusterState } from './state/cluster.js'
@@ -152,7 +153,12 @@ world.add((ctx) => {
   }
   core.setFocus(selected?.kind === 'core' ? 1 : 0)
 
-  core.update(ctx, boot)
+  const cp = controlPlane()
+  const cpm = cp === null ? undefined : state.metrics.nodes[cp]
+  core.update(ctx, boot, {
+    cpu: shareOfAllocatable(cpm?.cpuPercent ?? 0),
+    memory: shareOfAllocatable(cpm?.memPercent ?? 0),
+  })
   ring.update(ctx)
   corePods.update(ctx, 0, world.ambient.level)
   queue.update(ctx)

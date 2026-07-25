@@ -8,6 +8,14 @@ its own animation: pods bloom when scheduled, strobe red when they crashloop,
 implode and shove their neighbours when they get OOM killed, and arc across the
 ring as a wireframe ghost when they migrate.
 
+Load has one visual language throughout: **CPU is how fast a thing moves,
+memory is how much space it takes**. A busy node breathes quickly and a full
+one is filled to the rim by an inner hex; a busy pod tumbles faster and a
+memory-hungry one is visibly larger than its neighbours. The control plane
+plays the same game, spinning up with CPU and swelling its inner octahedron
+with memory. Pod memory and CPU are log-scaled, because both span three
+orders of magnitude and a linear ramp would show nothing but the outliers.
+
 The motes travelling the links are the cluster's pulse: one leaves a node
 for the control plane each time its kubelet renews its lease, about every
 ten seconds. Nothing else rides the links at rest, so when a kubelet dies

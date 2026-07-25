@@ -6,6 +6,7 @@ import type { CoreObject } from './coreObject.js'
 import { LinkField } from './links.js'
 import { NodeObject } from './nodeObject.js'
 import { PodField } from './podField.js'
+import { nodeBreathFromCpu, nodeFillFromMemory } from './metricsVisual.js'
 import { ringSlots } from './ringSlots.js'
 import type { FrameContext, World } from './world.js'
 
@@ -119,12 +120,13 @@ export class Ring {
       const startAt = this.#joinAt.get(name) ?? ctx.t
       obj.join = REDUCED_MOTION ? 1 : smooth(clamp01((ctx.t - startAt) / JOIN_DURATION))
 
-      const load = this.#state.metrics.nodes[name]?.cpuPercent ?? 0
+      const m = this.#state.metrics.nodes[name]
       obj.update(ctx, {
         angle: slots[i]! + this.#orbit,
         radius: RING_RADIUS,
         dim: focusBlend * 0.65 * (1 - obj.focus),
-        breath: 0.3 + clamp01(load / 100) * 0.9,
+        breath: nodeBreathFromCpu(m?.cpuPercent ?? 0),
+        memory: nodeFillFromMemory(m?.memPercent ?? 0),
       })
 
       this.#podFields.get(name)?.update(ctx, focusBlend * 0.65 * (1 - obj.focus), this.#world.ambient.level)

@@ -10,6 +10,8 @@ export interface NodeLayout {
   dim: number
   /** breathing frequency in Hz, driven by CPU load */
   breath: number
+  /** 0..1 share of allocatable memory in use */
+  memory: number
 }
 
 const AMBER = 0xffb020
@@ -35,6 +37,10 @@ export class NodeObject {
   readonly #hexMat: THREE.MeshBasicMaterial
   readonly #edgeMat: THREE.LineBasicMaterial
   readonly #cordon: THREE.LineSegments
+  readonly #fill: THREE.Mesh
+  readonly #fillMat: THREE.MeshBasicMaterial
+  /** eased memory fill, 0 at the centre to 1 at the rim */
+  #level = 0
   readonly #liveColor: THREE.Color
   readonly #deadColor = new THREE.Color(MUTED)
   readonly #stressColor = new THREE.Color(AMBER)
@@ -56,13 +62,20 @@ export class NodeObject {
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), this.#edgeMat)
     edges.rotation.x = Math.PI / 2
 
+    // memory as a vessel: an inner hex that reaches for the rim as the node
+    // fills. Slightly proud of the shell so it reads through the body.
+    this.#fillMat = new THREE.MeshBasicMaterial({ color: hue, transparent: true, opacity: 0.42 })
+    this.#fill = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.31, 0.24, 6), this.#fillMat)
+    this.#fill.rotation.x = Math.PI / 2
+    this.#fill.scale.set(0.001, 1, 0.001)
+
     // the cordon ring: invisible until the node is marked unschedulable
     this.#cordon = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.TorusGeometry(0.52, 0.006, 3, 20)),
       new THREE.LineBasicMaterial({ color: RED, transparent: true, opacity: 0 }),
     )
 
-    this.object.add(hex, edges, this.#cordon)
+    this.object.add(hex, this.#fill, edges, this.#cordon)
     this.object.userData['pick'] = { kind: 'node', name: view.name }
   }
 
@@ -105,9 +118,21 @@ export class NodeObject {
     this.#edgeMat.opacity = Math.min(1, (0.25 + 0.75 * this.join) * (1 - layout.dim) * alive + this.flash * 0.6)
     this.#hexMat.opacity = (0.16 + 0.3 * this.focus) * (1 - layout.dim) * alive
 
+    // the vessel fills radially, so it reads face-on
+    this.#level += (layout.memory - this.#level) * ctx.ease(0.03)
+    const radial = Math.max(this.#level, 0.001)
+    this.#fill.scale.set(radial, 1, radial)
+    this.#fillMat.color.copy(color)
+    this.#fillMat.opacity = (0.12 + 0.4 * this.#level) * (1 - layout.dim) * alive
+
     const cordonMat = this.#cordon.material as THREE.LineBasicMaterial
     cordonMat.opacity += ((v.schedulable ? 0 : 0.65) - cordonMat.opacity) * ctx.ease(0.04)
     this.#cordon.rotation.z = ctx.t * 0.6
+  }
+
+  /** 0..1, for anything that wants to know how full this node looks. */
+  get level(): number {
+    return this.#level
   }
 
   dispose(): void {

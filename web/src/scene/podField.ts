@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { ClusterState } from '../state/cluster.js'
 import { hueFor } from '../theme.js'
 import { fibonacciPoint, shellRadius } from './fibonacci.js'
+import { podScaleFromMemory, podSpinFromCpu } from './metricsVisual.js'
 import type { FrameContext } from './world.js'
 
 interface Slot {
@@ -17,7 +18,14 @@ interface Slot {
   color: THREE.Color
   baseColor: THREE.Color
   phase: number
+  /** per-pod tumble character, so identical loads still look individual */
   spin: number
+  /** accumulated tumble angle; integrated so the rate can change smoothly */
+  angle: number
+  /** eased size from working set */
+  size: number
+  /** eased tumble multiplier from CPU */
+  haste: number
 }
 
 const GROWTH = 32
@@ -120,6 +128,9 @@ export class PodField {
         baseColor: color,
         phase: Math.random() * Math.PI * 2,
         spin: 0.5 + Math.random() * 0.7,
+        angle: Math.random() * Math.PI * 2,
+        size: podScaleFromMemory(this.#state.metrics.pods[uid]?.memBytes ?? 0),
+        haste: podSpinFromCpu(this.#state.metrics.pods[uid]?.cpuMillis ?? 0),
       })
     }
   }
@@ -201,6 +212,13 @@ export class PodField {
       slot.alive += (slot.target - slot.alive) * ctx.ease(0.06)
       slot.offset.multiplyScalar(1 - ctx.ease(0.07))
 
+      // load drives form: bigger with memory, faster with CPU. Eased, because
+      // metrics land in 5s steps and should not arrive as a pop.
+      const m = this.#state.metrics.pods[uid]
+      slot.size += (podScaleFromMemory(m?.memBytes ?? 0) - slot.size) * ctx.ease(0.03)
+      slot.haste += (podSpinFromCpu(m?.cpuMillis ?? 0) - slot.haste) * ctx.ease(0.03)
+      slot.angle += ctx.dt * slot.spin * slot.haste
+
       if (slot.target === 0 && slot.alive < 0.02) {
         this.#free.push(slot.index)
         this.#slots.delete(uid)
@@ -209,8 +227,9 @@ export class PodField {
 
       this.#restingPosition(ordinal++, count, slot.phase, this.#v).add(slot.offset)
       this.#dummy.position.copy(this.#v)
-      this.#dummy.rotation.set(ctx.t * slot.spin, ctx.t * slot.spin * 0.7, 0)
-      this.#dummy.scale.setScalar(Math.max(slot.alive * slot.scale, 0.0001))
+      this.#dummy.rotation.set(slot.angle, slot.angle * 0.7, 0)
+      // slot.scale belongs to the event animations; size is the metric on top
+      this.#dummy.scale.setScalar(Math.max(slot.alive * slot.scale * slot.size, PARKED))
       this.#dummy.updateMatrix()
       this.#mesh.setMatrixAt(slot.index, this.#dummy.matrix)
       this.#mesh.setColorAt(slot.index, slot.color)
