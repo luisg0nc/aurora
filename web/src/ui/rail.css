@@ -1,0 +1,168 @@
+.rail {
+  position: fixed;
+  top: 16px;
+  bottom: 16px;
+  left: 16px;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  width: var(--rail-w);
+  padding: 16px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  /* floats over the scene: the cluster drifts behind it */
+  background: rgba(33, 31, 30, 0.42);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  user-select: none;
+  overflow: hidden;
+}
+
+.rail__title {
+  padding: 0 16px;
+  font-family: var(--sans);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.rail__totals {
+  padding: 2px 16px 0;
+  line-height: 1.75;
+}
+
+.rail__totals b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.rail__heading {
+  display: flex;
+  justify-content: space-between;
+  margin: 15px 16px 6px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.rail__clear {
+  cursor: pointer;
+  letter-spacing: 0.08em;
+  opacity: 0;
+  transition: opacity 0.2s ease, color 0.2s ease;
+}
+
+.rail__clear[data-shown='true'] {
+  opacity: 1;
+}
+
+.rail__clear:hover {
+  color: var(--text);
+}
+
+.rail__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(242, 239, 233, 0.16) transparent;
+}
+
+.rail__row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 16px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.rail__row:hover {
+  background: rgba(242, 239, 233, 0.05);
+  color: var(--text);
+}
+
+.rail__row[data-on='true'] {
+  background: rgba(242, 239, 233, 0.08);
+  color: var(--text);
+}
+
+.rail__dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  transition: transform 0.15s ease;
+}
+
+.rail__row[data-on='true'] .rail__dot {
+  transform: scale(1.4);
+}
+
+.rail__name {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail__count {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.rail__ticker {
+  flex: 0 0 auto;
+  max-height: 152px;
+  overflow: hidden;
+  padding: 0 16px;
+}
+
+.rail__quiet {
+  line-height: 1.85;
+  opacity: 0.5;
+}
+
+.rail__event {
+  display: flex;
+  gap: 8px;
+  line-height: 1.85;
+  white-space: nowrap;
+  animation: rail-in 0.35s ease both;
+}
+
+.rail__event i {
+  flex: 0 0 auto;
+  width: 52px;
+  font-style: normal;
+  color: var(--text);
+}
+
+.rail__event span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rail__event[data-bad='true'] i {
+  color: var(--red);
+}
+
+@keyframes rail-in {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+}
+
+/* the rail would cover the very thing it describes on a phone */
+@media (max-width: 640px), (max-height: 520px) {
+  .rail {
+    display: none;
+  }
+}

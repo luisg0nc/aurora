@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { ClusterState } from '../state/cluster.js'
 import type { NamespaceFocus } from '../state/focus.js'
 import type { NamespacePalette } from '../state/namespacePalette.js'
-import { MUTED } from '../theme.js'
+import { LINK_GRAY } from '../theme.js'
 import { fibonacciPoint, shellRadius } from './fibonacci.js'
 import { podScaleFromMemory, podSpinFromCpu } from './metricsVisual.js'
 import type { FrameContext } from './world.js'
@@ -49,7 +49,9 @@ export class PodField {
   readonly #dummy = new THREE.Object3D()
   readonly #v = new THREE.Vector3()
   readonly #used = new Set<number>()
-  readonly #ghostColor = new THREE.Color(MUTED)
+  // ghosts blend toward the link gray, not the lighter muted tone: on a dark
+  // stage a pale ghost stays louder than the thing it is meant to defer to
+  readonly #ghostColor = new THREE.Color(LINK_GRAY)
   readonly #shown = new THREE.Color()
   readonly #palette: NamespacePalette
   readonly #focus: NamespaceFocus
@@ -256,7 +258,7 @@ export class PodField {
       this.#dummy.scale.setScalar(Math.max(slot.alive * slot.scale * slot.size * receded, PARKED))
       this.#dummy.updateMatrix()
       this.#mesh.setMatrixAt(slot.index, this.#dummy.matrix)
-      this.#mesh.setColorAt(slot.index, this.#shown.copy(slot.color).lerp(this.#ghostColor, slot.ghost * 0.82))
+      this.#mesh.setColorAt(slot.index, this.#shown.copy(slot.color).lerp(this.#ghostColor, slot.ghost * 0.88))
       this.#used.add(slot.index)
     }
 

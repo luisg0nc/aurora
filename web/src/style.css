@@ -7,6 +7,7 @@
   --red: #ff4b3a;
   --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --sans: 'Inter Tight', ui-sans-serif, system-ui, sans-serif;
+  --rail-w: 232px;
 }
 
 * {
@@ -26,6 +27,9 @@ body {
 }
 
 #aurora {
+  position: fixed;
+  top: 0;
+  left: 0;
   display: block;
   width: 100vw;
   height: 100dvh;
@@ -33,6 +37,7 @@ body {
   /* the canvas owns every gesture: no scroll chaining, no double-tap zoom */
   touch-action: none;
 }
+
 
 #aurora:active {
   cursor: grabbing;

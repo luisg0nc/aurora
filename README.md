@@ -71,6 +71,22 @@ phone in portrait as well as on a wide monitor, and re-frames when the
 device rotates. On narrow screens the info panel becomes a bottom sheet
 rather than a floating card, so it never covers what it describes.
 
+## The rail
+
+On desktop a floating panel sits over the left of the scene: the cluster's
+node and pod counts with aggregate CPU and memory, every namespace with its
+colour and pod count, and a short list of what just happened.
+
+Hovering a namespace previews it; the rest of the cluster recedes into the
+dark while that namespace stays lit. Clicking pins it, and several can be
+pinned at once. Focus **ghosts rather than hides**: the other pods shrink and
+grey out but stay where they are, so you keep the cluster's full shape while
+your namespace lights up inside it. Seeing that `longhorn-system` is spread
+evenly across all four nodes while `media` sits almost entirely on one is the
+point, and hiding the rest would throw that away.
+
+The rail is desktop only. On a phone it would cover the thing it describes.
+
 ## How it fits together
 
 ```

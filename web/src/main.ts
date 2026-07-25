@@ -19,6 +19,7 @@ import { ClusterState } from './state/cluster.js'
 import { NamespaceFocus } from './state/focus.js'
 import { NamespacePalette } from './state/namespacePalette.js'
 import { InfoPanel } from './ui/panel.js'
+import { Rail } from './ui/rail.js'
 import { REDUCED_MOTION, clamp01, smooth } from './theme.js'
 
 const canvas = document.getElementById('aurora') as HTMLCanvasElement
@@ -30,6 +31,7 @@ const focus = new NamespaceFocus()
 const ring = new Ring(world, core, state, palette, focus)
 const cameraRig = new CameraRig(world.camera, canvas, world.ambient)
 const panel = new InfoPanel(state)
+const rail = new Rail(state, palette, focus)
 
 // keep the whole cluster framed when the viewport changes, phone rotation included
 world.onResize(() => cameraRig.reframe())
@@ -41,6 +43,7 @@ const controlPlane = (): string | null =>
 
 state.onChange(() => {
   palette.sync([...state.pods.values()].map((p) => p.namespace))
+  rail.refresh()
   const cp = controlPlane()
   corePods.sync(cp === null ? [] : state.podsOn(cp).map((p) => p.uid))
 })
@@ -67,6 +70,7 @@ const animCtx: AnimContext = {
 
 /** Events arrive in batches; stagger them so a rollout reads as a wave. */
 function handleEvents(all: SemanticEvent[]): void {
+  for (const event of all) rail.push(event)
   if (REDUCED_MOTION || all.length === 0) return
 
   // heartbeats are already spaced ten seconds apart; staggering them behind
@@ -96,6 +100,7 @@ const focusPos = new THREE.Vector3()
 const projected = new THREE.Vector3()
 let selected: Picked | null = null
 let lastPanelRefresh = 0
+let lastRailRefresh = 0
 /** when the socket went away, or null while connected */
 let offlineSince: number | null = null
 
@@ -171,7 +176,12 @@ world.add((ctx) => {
 
   if (trackFocus()) {
     projected.copy(focusPos).project(world.camera)
-    panel.track((projected.x * 0.5 + 0.5) * innerWidth, (-projected.y * 0.5 + 0.5) * innerHeight)
+    // the canvas is inset by the rail, so screen space is not page space
+    const rect = canvas.getBoundingClientRect()
+    panel.track(
+      rect.left + (projected.x * 0.5 + 0.5) * rect.width,
+      rect.top + (-projected.y * 0.5 + 0.5) * rect.height,
+    )
     // metrics land every 5s; repaint at 2Hz so ages tick over too
     if (ctx.t - lastPanelRefresh > 0.5) {
       lastPanelRefresh = ctx.t
@@ -180,6 +190,12 @@ world.add((ctx) => {
   }
   cameraRig.update(ctx)
   world.setViewDistance(cameraRig.distance)
+
+  // metrics arrive without a model change, so the totals need their own beat
+  if (ctx.t - lastRailRefresh > 2) {
+    lastRailRefresh = ctx.t
+    rail.refresh()
+  }
 
   world.setDesaturation(
     offlineSince === null ? 0 : connectionTint((performance.now() - offlineSince) / 1000),
