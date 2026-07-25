@@ -43,6 +43,16 @@ export class Picker {
     this.#pointer.set((clientX / innerWidth) * 2 - 1, -(clientY / innerHeight) * 2 + 1)
     this.#raycaster.setFromCamera(this.#pointer, this.#world.camera)
 
+    // links are Lines, whose default raycast threshold is a full world unit
+    this.#raycaster.params.Line.threshold = 0
+
+    // Pods beat the node they orbit, whatever the depth order says. A node's
+    // body is nearly transparent, so you can see the far half of its shell
+    // through it and expect to click those pods; taking the nearest hit
+    // instead hands you the node every time. Nodes stay easy to hit because
+    // the shell is hollow and their body sits in the gap.
+    let node: Picked | null = null
+
     for (const hit of this.#raycaster.intersectObject(this.#world.rig, true)) {
       const field = hit.object.userData['podField'] as PodField | undefined
       if (field !== undefined) {
@@ -52,15 +62,19 @@ export class Picker {
         continue
       }
 
+      if (node !== null) continue
       // walk up to whichever ancestor carries the pick tag
       let o: THREE.Object3D | null = hit.object
       while (o !== null) {
         const tag = o.userData['pick'] as Picked | undefined
-        if (tag !== undefined) return tag
+        if (tag !== undefined) {
+          node = tag
+          break
+        }
         o = o.parent
       }
     }
-    return null
+    return node
   }
 }
 

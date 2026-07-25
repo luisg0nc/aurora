@@ -60,6 +60,11 @@ export class CameraRig {
     this.#attach(dom)
   }
 
+  /** True while a pointer is down, even if it is being held still. */
+  #driving(): boolean {
+    return this.#dragging !== null
+  }
+
   focusOn(target: THREE.Vector3, distance: number): void {
     this.#lookTarget.copy(target)
     this.#target.distance = clampDistance(distance)
@@ -101,6 +106,7 @@ export class CameraRig {
 
     const stop = (e: PointerEvent): void => {
       this.#dragging = null
+      this.#lastInput = performance.now()
       if (dom.hasPointerCapture(e.pointerId)) dom.releasePointerCapture(e.pointerId)
     }
     dom.addEventListener('pointerup', stop)
@@ -118,12 +124,15 @@ export class CameraRig {
   }
 
   update(ctx: FrameContext): void {
-    // The sway yields to the user: it stops while they are driving, then
-    // accelerates back in after a few quiet seconds. Freezing the phase
-    // (rather than the offset) means it resumes from where it left off
-    // instead of snapping back.
-    const wanted = performance.now() - this.#lastInput > IDLE_MS ? AMBIENT_RATE : 0
-    this.#ambientSpeed += (wanted - this.#ambientSpeed) * ctx.ease(SPINUP)
+    // The sway yields to the user, asymmetrically: it cuts out the instant
+    // they touch the camera, and only creeps back after a few quiet seconds.
+    // Easing it down as well would leave it drifting under their hand for a
+    // second, which reads as the camera fighting them. Freezing the phase
+    // rather than the offset means it resumes where it stopped, no snap.
+    const idle = !this.#driving() && performance.now() - this.#lastInput > IDLE_MS
+    this.#ambientSpeed = idle
+      ? this.#ambientSpeed + (AMBIENT_RATE - this.#ambientSpeed) * ctx.ease(SPINUP)
+      : 0
     this.#ambientPhase += ctx.dt * this.#ambientSpeed
     const sway = Math.sin(this.#ambientPhase) * AMBIENT_SWAY
 
