@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import type { ClusterState } from '../state/cluster.js'
-import { hueFor } from '../theme.js'
+import type { NamespaceFocus } from '../state/focus.js'
+import type { NamespacePalette } from '../state/namespacePalette.js'
+import { MUTED } from '../theme.js'
 import { fibonacciPoint, shellRadius } from './fibonacci.js'
 import { podScaleFromMemory, podSpinFromCpu } from './metricsVisual.js'
 import type { FrameContext } from './world.js'
@@ -26,6 +28,8 @@ interface Slot {
   size: number
   /** eased tumble multiplier from CPU */
   haste: number
+  /** eased 0..1, how far this pod has receded behind a namespace focus */
+  ghost: number
 }
 
 const GROWTH = 32
@@ -45,13 +49,25 @@ export class PodField {
   readonly #dummy = new THREE.Object3D()
   readonly #v = new THREE.Vector3()
   readonly #used = new Set<number>()
+  readonly #ghostColor = new THREE.Color(MUTED)
+  readonly #shown = new THREE.Color()
+  readonly #palette: NamespacePalette
+  readonly #focus: NamespaceFocus
   #mesh: THREE.InstancedMesh
   #capacity = GROWTH
 
-  constructor(parent: THREE.Object3D, rig: THREE.Object3D, state: ClusterState) {
+  constructor(
+    parent: THREE.Object3D,
+    rig: THREE.Object3D,
+    state: ClusterState,
+    palette: NamespacePalette,
+    focus: NamespaceFocus,
+  ) {
     this.#parent = parent
     this.#rig = rig
     this.#state = state
+    this.#palette = palette
+    this.#focus = focus
     this.#mesh = this.#build(this.#capacity)
     parent.add(this.#mesh)
   }
@@ -117,7 +133,7 @@ export class PodField {
         index = this.#slots.size
         if (index >= this.#capacity) this.#grow()
       }
-      const color = new THREE.Color(hueFor(view.namespace))
+      const color = new THREE.Color(this.#palette.colorOf(view.namespace))
       this.#slots.set(uid, {
         index,
         alive: 0,
@@ -131,6 +147,7 @@ export class PodField {
         angle: Math.random() * Math.PI * 2,
         size: podScaleFromMemory(this.#state.metrics.pods[uid]?.memBytes ?? 0),
         haste: podSpinFromCpu(this.#state.metrics.pods[uid]?.cpuMillis ?? 0),
+        ghost: 0,
       })
     }
   }
@@ -219,6 +236,12 @@ export class PodField {
       slot.haste += (podSpinFromCpu(m?.cpuMillis ?? 0) - slot.haste) * ctx.ease(0.03)
       slot.angle += ctx.dt * slot.spin * slot.haste
 
+      // a focused namespace pushes everything else back: smaller and greyer,
+      // but still in place, so the cluster keeps its shape
+      const ns = this.#state.pods.get(uid)?.namespace
+      const wantGhost = ns !== undefined && this.#focus.isGhosted(ns) ? 1 : 0
+      slot.ghost += (wantGhost - slot.ghost) * ctx.ease(0.08)
+
       if (slot.target === 0 && slot.alive < 0.02) {
         this.#free.push(slot.index)
         this.#slots.delete(uid)
@@ -229,10 +252,11 @@ export class PodField {
       this.#dummy.position.copy(this.#v)
       this.#dummy.rotation.set(slot.angle, slot.angle * 0.7, 0)
       // slot.scale belongs to the event animations; size is the metric on top
-      this.#dummy.scale.setScalar(Math.max(slot.alive * slot.scale * slot.size, PARKED))
+      const receded = 1 - slot.ghost * 0.55
+      this.#dummy.scale.setScalar(Math.max(slot.alive * slot.scale * slot.size * receded, PARKED))
       this.#dummy.updateMatrix()
       this.#mesh.setMatrixAt(slot.index, this.#dummy.matrix)
-      this.#mesh.setColorAt(slot.index, slot.color)
+      this.#mesh.setColorAt(slot.index, this.#shown.copy(slot.color).lerp(this.#ghostColor, slot.ghost * 0.82))
       this.#used.add(slot.index)
     }
 

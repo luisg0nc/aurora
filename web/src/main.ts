@@ -16,6 +16,8 @@ import { shareOfAllocatable } from './scene/metricsVisual.js'
 import { Ring } from './scene/ring.js'
 import { World } from './scene/world.js'
 import { ClusterState } from './state/cluster.js'
+import { NamespaceFocus } from './state/focus.js'
+import { NamespacePalette } from './state/namespacePalette.js'
 import { InfoPanel } from './ui/panel.js'
 import { REDUCED_MOTION, clamp01, smooth } from './theme.js'
 
@@ -23,7 +25,9 @@ const canvas = document.getElementById('aurora') as HTMLCanvasElement
 const state = new ClusterState()
 const world = new World(canvas)
 const core = new CoreObject(world.rig)
-const ring = new Ring(world, core, state)
+const palette = new NamespacePalette()
+const focus = new NamespaceFocus()
+const ring = new Ring(world, core, state, palette, focus)
 const cameraRig = new CameraRig(world.camera, canvas, world.ambient)
 const panel = new InfoPanel(state)
 
@@ -31,11 +35,12 @@ const panel = new InfoPanel(state)
 world.onResize(() => cameraRig.reframe())
 
 // the control plane runs pods too, so it gets a shell of its own
-const corePods = new PodField(core.object, world.rig, state)
+const corePods = new PodField(core.object, world.rig, state, palette, focus)
 const controlPlane = (): string | null =>
   [...state.nodes.values()].find((n) => n.role === 'control-plane')?.name ?? null
 
 state.onChange(() => {
+  palette.sync([...state.pods.values()].map((p) => p.namespace))
   const cp = controlPlane()
   corePods.sync(cp === null ? [] : state.podsOn(cp).map((p) => p.uid))
 })
@@ -183,7 +188,7 @@ world.add((ctx) => {
 world.start()
 
 // tooling handle, the way luisg.me exposes window.__cluster
-;(window as unknown as Record<string, unknown>)['__aurora'] = { state, world, ring, core, select }
+;(window as unknown as Record<string, unknown>)['__aurora'] = { state, world, ring, core, select, focus, palette }
 
 const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`
 new AuroraSocket(url, {

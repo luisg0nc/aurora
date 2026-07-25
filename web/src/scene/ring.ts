@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import type { NodeView } from '../../../shared/protocol.js'
 import type { ClusterState } from '../state/cluster.js'
+import type { NamespaceFocus } from '../state/focus.js'
+import type { NamespacePalette } from '../state/namespacePalette.js'
 import { HUES, ORBIT_RATE, REDUCED_MOTION, RING_RADIUS, clamp01, smooth } from '../theme.js'
 import type { CoreObject } from './coreObject.js'
 import { LinkField } from './links.js'
@@ -28,6 +30,8 @@ export class Ring {
   readonly #world: World
   readonly #core: CoreObject
   readonly #state: ClusterState
+  readonly #palette: NamespacePalette
+  readonly #focus: NamespaceFocus
   readonly #links: LinkField
   readonly #positions = new Map<string, THREE.Vector3>()
   readonly #joins = new Map<string, number>()
@@ -38,10 +42,18 @@ export class Ring {
   #hueCursor = 0
   #now = 0
 
-  constructor(world: World, core: CoreObject, state: ClusterState) {
+  constructor(
+    world: World,
+    core: CoreObject,
+    state: ClusterState,
+    palette: NamespacePalette,
+    focus: NamespaceFocus,
+  ) {
     this.#world = world
     this.#core = core
     this.#state = state
+    this.#palette = palette
+    this.#focus = focus
     this.#links = new LinkField(world.rig)
     state.onChange(() => this.reconcile())
   }
@@ -94,7 +106,7 @@ export class Ring {
       this.nodes.set(view.name, obj)
       this.#positions.set(view.name, new THREE.Vector3())
       this.#joinAt.set(view.name, this.#now + JOIN_DELAY + i * JOIN_STAGGER)
-      this.#podFields.set(view.name, new PodField(obj.object, this.#world.rig, this.#state))
+      this.#podFields.set(view.name, new PodField(obj.object, this.#world.rig, this.#state, this.#palette, this.#focus))
     }
 
     this.#order = workers.map((n) => n.name)
