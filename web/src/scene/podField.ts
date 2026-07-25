@@ -1,0 +1,213 @@
+import * as THREE from 'three'
+import type { ClusterState } from '../state/cluster.js'
+import { hueFor } from '../theme.js'
+import { fibonacciPoint, shellRadius } from './fibonacci.js'
+import type { FrameContext } from './world.js'
+
+interface Slot {
+  /** instance index in the mesh, recycled when pods come and go */
+  index: number
+  /** eased 0..1 presence; 0 means gone */
+  alive: number
+  target: number
+  /** scale multiplier that event animations drive */
+  scale: number
+  /** transient positional offset from shockwaves and jitter */
+  offset: THREE.Vector3
+  color: THREE.Color
+  baseColor: THREE.Color
+  phase: number
+  spin: number
+}
+
+const GROWTH = 32
+
+/**
+ * The shell of pods orbiting one node, drawn as a single instanced mesh.
+ * Parented to the node's group, so pods inherit its transform for free.
+ */
+export class PodField {
+  readonly #parent: THREE.Object3D
+  readonly #rig: THREE.Object3D
+  readonly #state: ClusterState
+  readonly #slots = new Map<string, Slot>()
+  readonly #free: number[] = []
+  readonly #dummy = new THREE.Object3D()
+  readonly #v = new THREE.Vector3()
+  #mesh: THREE.InstancedMesh
+  #capacity = GROWTH
+
+  constructor(parent: THREE.Object3D, rig: THREE.Object3D, state: ClusterState) {
+    this.#parent = parent
+    this.#rig = rig
+    this.#state = state
+    this.#mesh = this.#build(this.#capacity)
+    parent.add(this.#mesh)
+  }
+
+  get mesh(): THREE.InstancedMesh {
+    return this.#mesh
+  }
+
+  #build(capacity: number): THREE.InstancedMesh {
+    const mesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.09, 0.09, 0.09),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 1 }),
+      capacity,
+    )
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3)
+    mesh.frustumCulled = false
+    mesh.userData['podField'] = this
+    return mesh
+  }
+
+  #grow(): void {
+    const old = this.#mesh
+    this.#capacity += GROWTH
+    const next = this.#build(this.#capacity)
+    this.#parent.remove(old)
+    old.geometry.dispose()
+    ;(old.material as THREE.Material).dispose()
+    this.#parent.add(next)
+    this.#mesh = next
+  }
+
+  /** Add and remove slots so they match the pods currently on this node. */
+  sync(uids: string[]): void {
+    const wanted = new Set(uids)
+
+    // mark departures; the frame loop dissolves them before freeing the slot
+    for (const [uid, slot] of this.#slots) {
+      if (!wanted.has(uid)) slot.target = 0
+    }
+
+    for (const uid of uids) {
+      const existing = this.#slots.get(uid)
+      if (existing !== undefined) {
+        existing.target = 1
+        continue
+      }
+      const view = this.#state.pods.get(uid)
+      if (view === undefined) continue
+
+      let index = this.#free.pop()
+      if (index === undefined) {
+        index = this.#slots.size
+        if (index >= this.#capacity) this.#grow()
+      }
+      const color = new THREE.Color(hueFor(view.namespace))
+      this.#slots.set(uid, {
+        index,
+        alive: 0,
+        target: 1,
+        scale: 1,
+        offset: new THREE.Vector3(),
+        color: color.clone(),
+        baseColor: color,
+        phase: Math.random() * Math.PI * 2,
+        spin: 0.5 + Math.random() * 0.7,
+      })
+    }
+  }
+
+  slotOf(uid: string): number | null {
+    return this.#slots.get(uid)?.index ?? null
+  }
+
+  scaleOf(uid: string): number {
+    return this.#slots.get(uid)?.scale ?? 0
+  }
+
+  setScale(uid: string, value: number): void {
+    const slot = this.#slots.get(uid)
+    if (slot !== undefined) slot.scale = value
+  }
+
+  setColor(uid: string, color: THREE.Color): void {
+    this.#slots.get(uid)?.color.copy(color)
+  }
+
+  baseColorOf(uid: string): THREE.Color | null {
+    return this.#slots.get(uid)?.baseColor ?? null
+  }
+
+  /** Push a pod off its resting position; it eases back on its own. */
+  nudge(uid: string, delta: THREE.Vector3): void {
+    this.#slots.get(uid)?.offset.add(delta)
+  }
+
+  has(uid: string): boolean {
+    return this.#slots.has(uid)
+  }
+
+  uids(): string[] {
+    return [...this.#slots.keys()]
+  }
+
+  /** Position in rig-local space, the shared space for effects. */
+  rigPositionOf(uid: string, out: THREE.Vector3): boolean {
+    const ordinal = this.#ordinalOf(uid)
+    const slot = this.#slots.get(uid)
+    if (slot === undefined || ordinal === -1) return false
+    this.#restingPosition(ordinal, this.#slots.size, slot.phase, out).add(slot.offset)
+    this.#mesh.localToWorld(out)
+    this.#rig.worldToLocal(out)
+    return true
+  }
+
+  #ordinalOf(uid: string): number {
+    let i = 0
+    for (const key of this.#slots.keys()) {
+      if (key === uid) return i
+      i++
+    }
+    return -1
+  }
+
+  /**
+   * Uses the dense ordinal rather than the recycled instance index, so the
+   * shell stays evenly distributed no matter how slots were reused.
+   */
+  #restingPosition(ordinal: number, count: number, phase: number, out: THREE.Vector3): THREE.Vector3 {
+    fibonacciPoint(ordinal, Math.max(count, 1), out)
+    const x = out.x * Math.cos(phase) - out.z * Math.sin(phase)
+    const z = out.x * Math.sin(phase) + out.z * Math.cos(phase)
+    return out.set(x, out.y, z).multiplyScalar(shellRadius(count))
+  }
+
+  update(ctx: FrameContext, dim: number): void {
+    const count = Math.max(this.#slots.size, 1)
+    const material = this.#mesh.material as THREE.MeshBasicMaterial
+    material.opacity = 1 - dim
+
+    let ordinal = 0
+    for (const [uid, slot] of this.#slots) {
+      slot.phase += ctx.dt * 0.12
+      slot.alive += (slot.target - slot.alive) * ctx.ease(0.06)
+      slot.offset.multiplyScalar(1 - ctx.ease(0.07))
+
+      if (slot.target === 0 && slot.alive < 0.02) {
+        this.#free.push(slot.index)
+        this.#slots.delete(uid)
+        continue
+      }
+
+      this.#restingPosition(ordinal++, count, slot.phase, this.#v).add(slot.offset)
+      this.#dummy.position.copy(this.#v)
+      this.#dummy.rotation.set(ctx.t * slot.spin, ctx.t * slot.spin * 0.7, 0)
+      this.#dummy.scale.setScalar(Math.max(slot.alive * slot.scale, 0.0001))
+      this.#dummy.updateMatrix()
+      this.#mesh.setMatrixAt(slot.index, this.#dummy.matrix)
+      this.#mesh.setColorAt(slot.index, slot.color)
+    }
+
+    this.#mesh.instanceMatrix.needsUpdate = true
+    if (this.#mesh.instanceColor !== null) this.#mesh.instanceColor.needsUpdate = true
+  }
+
+  dispose(): void {
+    this.#mesh.removeFromParent()
+    this.#mesh.geometry.dispose()
+    ;(this.#mesh.material as THREE.Material).dispose()
+  }
+}

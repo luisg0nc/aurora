@@ -5,6 +5,7 @@ import { HUES, ORBIT_RATE, REDUCED_MOTION, RING_RADIUS, clamp01, smooth } from '
 import type { CoreObject } from './coreObject.js'
 import { LinkField } from './links.js'
 import { NodeObject } from './nodeObject.js'
+import { PodField } from './podField.js'
 import { ringSlots } from './ringSlots.js'
 import type { FrameContext, World } from './world.js'
 
@@ -21,6 +22,7 @@ const JOIN_DURATION = 0.85
  */
 export class Ring {
   readonly nodes = new Map<string, NodeObject>()
+  readonly #podFields = new Map<string, PodField>()
 
   readonly #world: World
   readonly #core: CoreObject
@@ -47,6 +49,10 @@ export class Ring {
     return this.#links
   }
 
+  get podFields(): ReadonlyMap<string, PodField> {
+    return this.#podFields
+  }
+
   positionOf(name: string): THREE.Vector3 | null {
     return this.#positions.get(name) ?? null
   }
@@ -65,6 +71,8 @@ export class Ring {
     for (const [name, obj] of this.nodes) {
       if (wanted.has(name)) continue
       obj.dispose()
+      this.#podFields.get(name)?.dispose()
+      this.#podFields.delete(name)
       this.nodes.delete(name)
       this.#positions.delete(name)
       this.#joins.delete(name)
@@ -85,10 +93,15 @@ export class Ring {
       this.nodes.set(view.name, obj)
       this.#positions.set(view.name, new THREE.Vector3())
       this.#joinAt.set(view.name, this.#now + JOIN_DELAY + i * JOIN_STAGGER)
+      this.#podFields.set(view.name, new PodField(obj.object, this.#world.rig, this.#state))
     }
 
     this.#order = workers.map((n) => n.name)
     this.#links.sync(this.#order)
+
+    for (const [name, field] of this.#podFields) {
+      field.sync(this.#state.podsOn(name).map((p) => p.uid))
+    }
   }
 
   update(ctx: FrameContext): void {
@@ -114,6 +127,7 @@ export class Ring {
         breath: 0.3 + clamp01(load / 100) * 0.9,
       })
 
+      this.#podFields.get(name)?.update(ctx, focusBlend * 0.65 * (1 - obj.focus))
       this.#positions.get(name)?.copy(obj.object.position)
       this.#joins.set(name, obj.join * (1 - obj.fray * 0.92))
     }
