@@ -76,9 +76,10 @@ export async function collectMetrics(
   }
 
   for (const item of pods.items) {
+    // metrics-server returns no uid, so the caller maps namespace/name back
     const { name, namespace } = item.metadata
     if (name === undefined || namespace === undefined) continue
-    const uid = item.metadata.uid ?? resolveUid(namespace, name)
+    const uid = resolveUid(namespace, name)
     if (uid === undefined) continue
     let cpuMillis = 0
     let memBytes = 0

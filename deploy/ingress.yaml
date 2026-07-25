@@ -1,0 +1,18 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: aurora
+  namespace: aurora
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: aurora.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: aurora
+                port:
+                  name: http

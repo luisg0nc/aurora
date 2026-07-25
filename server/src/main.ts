@@ -17,8 +17,9 @@ const useFake = process.argv.includes('--fake') || process.env['AURORA_FAKE'] ==
 const http = createHttpServer(webRoot)
 const wss = new WebSocketServer({ server: http, path: '/ws' })
 
-const hub = new SocketHub(wss, () => store.snapshot())
-const store = new ClusterStore(hub)
+// hub and store reference each other: the hub needs a snapshot on connect
+const hub: SocketHub = new SocketHub(wss, () => store.snapshot())
+const store: ClusterStore = new ClusterStore(hub)
 hub.attach()
 
 // the live source is imported lazily so chaos mode needs no kubeconfig
