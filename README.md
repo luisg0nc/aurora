@@ -12,7 +12,7 @@ its node. It carries the visual language of the background animation on
 [luisg.me](https://luisg.me): warm charcoal, ivory wireframes, one accent red,
 taxonomy hues, ambient dust.
 
-<img src="docs/media/cluster.gif" width="720" alt="A busy cluster: three control planes at the centre, twenty-four worker nodes on the ring, hundreds of pods churning">
+<img src="docs/media/cluster.gif" width="720" alt="A cluster running: the control plane at the centre, five worker nodes on the ring, pods orbiting each of them">
 
 Every clip below is a real recording of the scene, produced by the same code
 that runs against the cluster. See [regenerating the clips](#regenerating-the-clips).

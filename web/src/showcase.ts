@@ -153,32 +153,21 @@ function rng(seed: number): () => number {
   }
 }
 
-/** A cluster big enough to look like somebody's actual production estate. */
+/** A small cluster with every node carrying real work. */
 function busyCluster(): { nodes: NodeView[]; pods: PodView[] } {
   const r = rng(0x4155)
   const namespaces = [
-    'media', 'monitoring', 'kube-system', 'flux-system', 'longhorn-system',
-    'default', 'ingress', 'databases', 'observability', 'cert-manager',
+    'media', 'monitoring', 'kube-system', 'flux-system',
+    'longhorn-system', 'default', 'ingress', 'databases',
   ]
-  const nodes: NodeView[] = []
-  for (let i = 1; i <= 3; i++) nodes.push(node(`control-plane-${i}`, 'control-plane'))
-  for (let i = 1; i <= 24; i++) {
-    // a real estate of this size always has a couple of sick machines
-    const sick = i === 7 || i === 18
-    nodes.push(
-      node(`worker-${i}`, 'worker', {
-        ready: i !== 7,
-        schedulable: i !== 18,
-        pressure: sick && i === 7 ? ['memory'] : [],
-      }),
-    )
-  }
+  const nodes: NodeView[] = [node('control-plane', 'control-plane')]
+  for (let i = 1; i <= 5; i++) nodes.push(node(`worker-${i}`, 'worker'))
 
   const pods: PodView[] = []
   let n = 0
   for (const host of nodes) {
-    const control = host.role === 'control-plane'
-    const count = control ? 5 + Math.floor(r() * 4) : 6 + Math.floor(r() * 7)
+    // the control plane runs system workloads, not the bulk of the estate
+    const count = host.role === 'control-plane' ? 7 : 10 + Math.floor(r() * 5)
     for (let i = 0; i < count; i++) {
       pods.push(pod(`b${n++}`, namespaces[Math.floor(r() * namespaces.length)]!, host.name))
     }
@@ -225,14 +214,14 @@ const CLIPS: Clip[] = [
         s.fire({ kind: 'node.heartbeat', name: all[(frame / 3) % all.length]! })
       }
       // and something is always being scheduled, dying or coming back
-      if (frame % 7 === 2) {
+      if (frame % 19 === 2) {
         const p = pods[Math.floor(r() * pods.length)]!
         s.fire({ kind: 'pod.scheduled', uid: p.uid, node: p.node ?? workers[0]!.name })
       }
-      if (frame % 11 === 5) s.fire({ kind: 'pod.crashloop', uid: pods[Math.floor(r() * pods.length)]!.uid })
-      if (frame % 17 === 9) s.fire({ kind: 'pod.oomkilled', uid: pods[Math.floor(r() * pods.length)]!.uid })
-      if (frame % 23 === 3) s.fire({ kind: 'pod.terminating', uid: pods[Math.floor(r() * pods.length)]!.uid })
-      if (frame % 13 === 7) {
+      if (frame % 37 === 5) s.fire({ kind: 'pod.crashloop', uid: pods[Math.floor(r() * pods.length)]!.uid })
+      if (frame % 53 === 9) s.fire({ kind: 'pod.oomkilled', uid: pods[Math.floor(r() * pods.length)]!.uid })
+      if (frame % 43 === 3) s.fire({ kind: 'pod.terminating', uid: pods[Math.floor(r() * pods.length)]!.uid })
+      if (frame % 29 === 7) {
         s.fire({ kind: 'pod.restart', uid: pods[Math.floor(r() * pods.length)]!.uid, count: 2 })
       }
     },
