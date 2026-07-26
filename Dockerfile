@@ -26,6 +26,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /app/server/dist ./server
 COPY --from=build /app/web/dist ./web
 
-USER node
+# numeric so kubelet can verify runAsNonRoot without resolving /etc/passwd
+USER 1000:1000
 EXPOSE 8080
 CMD ["node", "server/main.js"]
