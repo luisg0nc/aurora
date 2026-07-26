@@ -14,7 +14,8 @@
     "dev": "concurrently -n server,web -c cyan,magenta \"npm run dev -w @aurora/server\" \"npm run dev -w @aurora/web\"",
     "build": "npm run build -w @aurora/web && npm run build -w @aurora/server",
     "test": "vitest run",
-    "typecheck": "tsc -b server web"
+    "typecheck": "tsc -b server web",
+    "capture": "node scripts/capture.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.2.1",

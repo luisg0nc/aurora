@@ -41,11 +41,17 @@ export class World {
   #desaturation = 0
   #viewDistance = 9
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, opts: { preserveDrawingBuffer?: boolean } = {}) {
     this.#canvas = canvas
     // phones have punishing pixel ratios; 1.6 still looks clean and keeps
     // the frame budget sane on a Pi-class GPU
-    this.#renderer = new THREE.WebGLRenderer({ canvas, antialias: !isSmallViewport() })
+    // the showcase screenshots the canvas between rendered frames, and
+    // without a preserved buffer the compositor hands back an empty surface
+    this.#renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: !isSmallViewport(),
+      preserveDrawingBuffer: opts.preserveDrawingBuffer === true,
+    })
     this.#renderer.setPixelRatio(Math.min(devicePixelRatio, isSmallViewport() ? 1.6 : 2))
     this.#renderer.setClearColor(BG, 1)
 
@@ -119,10 +125,24 @@ export class World {
     for (const fn of this.#resizeHandlers) fn()
   }
 
+  /**
+   * Render exactly one frame with a fixed delta. The showcase uses this to
+   * produce deterministic clips: wall-clock stepping would make every capture
+   * land on slightly different phases.
+   */
+  step(dt: number): void {
+    this.#lastT += dt
+    this.#render(this.#lastT, dt)
+  }
+
   #frame(): void {
     const t = (performance.now() - this.#start) / 1000
     const rawDt = t - this.#lastT
     this.#lastT = t
+    this.#render(t, rawDt)
+  }
+
+  #render(t: number, rawDt: number): void {
     const ctx: FrameContext = {
       t,
       dt: Math.min(rawDt, 0.05),

@@ -69,6 +69,12 @@ export class LinkField {
     }
   }
 
+  /** Hide the links entirely, for showcase clips about a single node. */
+  setVisible(visible: boolean): void {
+    this.#mesh.visible = visible
+    for (const link of this.#links.values()) link.line.visible = visible
+  }
+
   /** A scheduling decision leaving the control plane: core to node, fast. */
   dispatch(node: string): void {
     if (!this.#links.has(node) || this.#motes.length >= CAPACITY) return
