@@ -240,16 +240,16 @@ const CLIPS: Clip[] = [
     camera: { at: 'ring', pad: 0.95 },
     build: (s) =>
       load(s, baseNodes([node('worker-2', 'worker'), node('worker-3', 'worker')]), [], {}, {
-        control-plane: { cpuPercent: 5, memPercent: 30 },
+        'control-plane': { cpuPercent: 5, memPercent: 30 },
         [WORKER]: { cpuPercent: 4, memPercent: 30 },
-        worker-2: { cpuPercent: 4, memPercent: 30 },
+        'worker-2': { cpuPercent: 4, memPercent: 30 },
       }),
     play: (s, t) => {
       const k = sweep(t, 0.5, 2.5)
       meter(s, {}, {
-        control-plane: { cpuPercent: 5, memPercent: 30 },
+        'control-plane': { cpuPercent: 5, memPercent: 30 },
         [WORKER]: { cpuPercent: 4, memPercent: 30 },
-        worker-2: { cpuPercent: 4 + k * 94, memPercent: 30 },
+        'worker-2': { cpuPercent: 4 + k * 94, memPercent: 30 },
       })
     },
   },
@@ -261,16 +261,16 @@ const CLIPS: Clip[] = [
     camera: { at: 'ring', pad: 0.95 },
     build: (s) =>
       load(s, baseNodes([node('worker-2', 'worker'), node('worker-3', 'worker')]), [], {}, {
-        control-plane: { cpuPercent: 10, memPercent: 10 },
+        'control-plane': { cpuPercent: 10, memPercent: 10 },
         [WORKER]: { cpuPercent: 10, memPercent: 10 },
-        worker-2: { cpuPercent: 10, memPercent: 10 },
+        'worker-2': { cpuPercent: 10, memPercent: 10 },
       }),
     play: (s, t) => {
       const k = sweep(t, 0.5, 3.5)
       meter(s, {}, {
-        control-plane: { cpuPercent: 10, memPercent: 10 + k * 80 },
+        'control-plane': { cpuPercent: 10, memPercent: 10 + k * 80 },
         [WORKER]: { cpuPercent: 10, memPercent: 10 },
-        worker-2: { cpuPercent: 10, memPercent: 10 + k * 80 },
+        'worker-2': { cpuPercent: 10, memPercent: 10 + k * 80 },
       })
     },
   },
@@ -280,10 +280,10 @@ const CLIPS: Clip[] = [
     seconds: 6,
     warmup: 160,
     camera: { at: 'core', pad: 1.15 },
-    build: (s) => load(s, [node('control-plane', 'control-plane')], [], {}, { control-plane: { cpuPercent: 4, memPercent: 8 } }),
+    build: (s) => load(s, [node('control-plane', 'control-plane')], [], {}, { 'control-plane': { cpuPercent: 4, memPercent: 8 } }),
     play: (s, t) => {
       const k = sweep(t, 0.5, 4)
-      meter(s, {}, { control-plane: { cpuPercent: 4 + k * 92, memPercent: 8 + k * 84 } })
+      meter(s, {}, { 'control-plane': { cpuPercent: 4 + k * 92, memPercent: 8 + k * 84 } })
     },
   },
 

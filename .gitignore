@@ -4,3 +4,5 @@ dist/
 *.log
 .capture-frames/
 *.tsbuildinfo
+docs
+CLAUDE.md

@@ -4,8 +4,10 @@ metadata:
   name: aurora
   namespace: aurora
 spec:
+  # change to whatever ingress controller your cluster runs
   ingressClassName: traefik
   rules:
+    # change to a hostname your cluster serves
     - host: aurora.local
       http:
         paths:

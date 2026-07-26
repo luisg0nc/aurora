@@ -1,11 +1,11 @@
 # Aurora
 
-A live 3D visualization of the `control-plane` Kubernetes cluster, built as an object to
-look at rather than a tool to use. The control plane is an ivory octahedron, the
-worker nodes are hex prisms on a slowly turning ring, and every pod is a small
-coloured cube on a shell around its node.
+A live 3D visualization of a Kubernetes cluster, built as an object to look at
+rather than a tool to use. Point it at any cluster you can read.
 
-It carries the visual language of the background animation on
+The control plane is an ivory octahedron, the worker nodes are hex prisms on a
+slowly turning ring, and every pod is a small coloured cube on a shell around
+its node. It carries the visual language of the background animation on
 [luisg.me](https://luisg.me): warm charcoal, ivory wireframes, one accent red,
 taxonomy hues, ambient dust.
 
@@ -43,7 +43,7 @@ tumble is CPU, size is memory, and distance is pressure.**
 
 | | |
 |---|---|
-| <img src="docs/media/pod-heat.gif" width="340" alt="A tightly limited pod drifting outward as it approaches its ceiling"> | How close a pod is to **its own** limit, `max(mem/memLimit, cpu/cpuLimit)`. Hot pods drift outward, so a straining node reads as a silhouette. This deliberately disagrees with size: on the real cluster a 232Mi media-server pod with a 4Gi ceiling sits calm and close in, while a 103Mi metrics-agent pod limited to 200Mi is the hottest thing on its node. Pods with no limit fall back to absolute size. |
+| <img src="docs/media/pod-heat.gif" width="340" alt="A tightly limited pod drifting outward as it approaches its ceiling"> | How close a pod is to **its own** limit, `max(mem/memLimit, cpu/cpuLimit)`. Hot pods drift outward, so a straining node reads as a silhouette. This deliberately disagrees with size: a 232Mi pod with a 4Gi ceiling sits calm and close in, while a 103Mi pod limited to 200Mi is the hottest thing on its node. Pods with no limit fall back to absolute size. |
 
 ### Nodes breathe with CPU
 
@@ -103,7 +103,7 @@ count, and a short list of what just happened.
 
 | | |
 |---|---|
-| <img src="docs/media/namespace-focus.gif" width="340" alt="One namespace staying lit while the rest recede"> | **Namespace focus.** Hovering a namespace previews it, clicking pins it, and several can be pinned at once. Focus **ghosts rather than hides**: the other pods shrink and grey but stay where they are, so you keep the cluster's full shape while your namespace lights up inside it. Seeing `longhorn-system` spread evenly across all four nodes while `media` sits on one is the insight, and hiding the rest would throw it away. |
+| <img src="docs/media/namespace-focus.gif" width="340" alt="One namespace staying lit while the rest recede"> | **Namespace focus.** Hovering a namespace previews it, clicking pins it, and several can be pinned at once. Focus **ghosts rather than hides**: the other pods shrink and grey but stay where they are, so you keep the cluster's full shape while your namespace lights up inside it. Seeing one namespace spread evenly across every node while another sits entirely on one is the insight, and hiding the rest would throw it away. |
 | <img src="docs/media/connection-lost.gif" width="340" alt="The cluster receding into the dark after the server goes away"> | **Losing the server.** The scene keeps running on its last known state and recedes into the dark. A dropped connection reads as the cluster going quiet, not as an error toast. It reconnects with backoff and animates whatever changed while it was blind. |
 
 The rail is desktop only. On a phone it would cover the thing it describes.
@@ -124,11 +124,12 @@ iterated on against a cluster that crashloops once a day, so `--fake` runs a
 scripted cluster that produces every event kind on a loop. It speaks the exact
 same protocol as the real thing.
 
-To watch the actual cluster instead:
+To watch a real cluster instead, using whatever context your kubeconfig
+currently points at:
 
 ```bash
 npm run build
-node server/dist/main.js     # uses your kubeconfig
+node server/dist/main.js
 ```
 
 ## Interacting
@@ -192,22 +193,30 @@ You can also just watch a clip in a normal browser:
 
 ## Deploying
 
-Aurora runs in-cluster behind Traefik at `aurora.local`. The image is built by
-GitHub Actions for amd64 and arm64 (`worker-1` and `worker-2` are Raspberry Pis)
-and published to `ghcr.io/luisg0nc/aurora`.
-
 ```bash
 kubectl apply -k deploy/
 ```
 
-On the control-plane cluster this is done through Flux rather than by hand: copy
-`deploy/` into `apps/aurora/` in the `cluster-gitops` repository and add a matching
-`clusters/control-plane/apps/apps-aurora.yaml` Kustomization. Flux only watches the
-latter path.
+That gives you a namespace, a read-only ClusterRole, a single-replica
+Deployment, a Service and an Ingress. Two things to change first:
 
-Aurora is read-only. Its ClusterRole grants `get`, `list` and `watch` on nodes,
-pods, events and kubelet leases, plus reads on `metrics.k8s.io`. There are no
-write verbs.
+- `deploy/ingress.yaml` — the hostname (`aurora.local`) and the
+  `ingressClassName` (`traefik`), to match your cluster.
+- `deploy/deployment.yaml` — the image, if you would rather build your own than
+  use the published one. The GitHub Actions workflow publishes multi-arch
+  (amd64 and arm64, so it runs on a Raspberry Pi) to
+  `ghcr.io/<your-org>/aurora` on push to `main`.
+
+If you run GitOps, point your Kustomization at `deploy/` rather than applying
+by hand.
+
+Aurora is **read-only**. Its ClusterRole grants `get`, `list` and `watch` on
+nodes, pods, events and kubelet leases, plus reads on `metrics.k8s.io`. There
+are no write verbs and there never will be.
+
+It needs [metrics-server](https://github.com/kubernetes-sigs/metrics-server)
+for the CPU and memory readings. Without it the scene still runs; nodes and
+pods simply sit at their idle size and rate.
 
 ## Tests
 

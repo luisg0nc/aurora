@@ -80,12 +80,12 @@ describe('NamespacePalette', () => {
     expect(names.map((n) => a.colorOf(n))).toEqual(names.map((n) => b.colorOf(n)))
   })
 
-  it('gives the real cluster fifteen distinct colours', () => {
+  it('gives a realistic fifteen-namespace cluster distinct colours', () => {
     const p = new NamespacePalette()
     const real = [
       'longhorn-system', 'monitoring', 'kube-system', 'media', 'metallb-system',
       'flux-system', 'argocd', 'staging', 'default', 'cert-manager',
-      'postgres', 'redis', 'observability', 'cert-manager', 'ingress-nginx',
+      'postgres', 'redis', 'observability', 'harbor', 'ingress-nginx',
     ]
     p.sync(real)
     expect(new Set(real.map((n) => p.colorOf(n))).size).toBe(15)

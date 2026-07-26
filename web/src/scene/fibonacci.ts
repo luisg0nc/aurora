@@ -12,7 +12,7 @@ export function fibonacciPoint(index: number, count: number, out: THREE.Vector3)
 }
 
 /**
- * Dense nodes get a wider shell, sublinearly so control-plane does not swallow the
+ * Dense nodes get a wider shell, sublinearly so a busy node does not swallow the
  * ring. Tuned so a typical node sits near the 0.62 orbit of the luisg.me
  * reference, and a 50-pod node still stays clear of its neighbours.
  */

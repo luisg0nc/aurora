@@ -29,8 +29,8 @@ const loaded = (): ClusterState => {
     ],
     metrics: {
       nodes: {
-        control-plane: { cpuMillis: 600, cpuPercent: 20, memBytes: 4e9, memPercent: 70 },
-        worker-1: { cpuMillis: 300, cpuPercent: 10, memBytes: 2e9, memPercent: 50 },
+        'control-plane': { cpuMillis: 600, cpuPercent: 20, memBytes: 4e9, memPercent: 70 },
+        'worker-1': { cpuMillis: 300, cpuPercent: 10, memBytes: 2e9, memPercent: 50 },
       },
       pods: {
         a: { cpuMillis: 10, memBytes: 100 },

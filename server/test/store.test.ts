@@ -153,7 +153,7 @@ describe('ClusterStore after sync', () => {
 
   it('forwards metrics immediately and includes them in the snapshot', () => {
     const metrics = {
-      nodes: { control-plane: { cpuMillis: 640, cpuPercent: 16, memBytes: 5_788_237_824, memPercent: 70 } },
+      nodes: { 'control-plane': { cpuMillis: 640, cpuPercent: 16, memBytes: 5_788_237_824, memPercent: 70 } },
       pods: {},
     }
     store.metrics(metrics)

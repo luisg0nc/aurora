@@ -88,7 +88,7 @@ describe('ClusterState', () => {
   })
 
   it('stores metrics', () => {
-    const metrics = { nodes: { control-plane: { cpuMillis: 1, cpuPercent: 2, memBytes: 3, memPercent: 4 } }, pods: {} }
+    const metrics = { nodes: { 'control-plane': { cpuMillis: 1, cpuPercent: 2, memBytes: 3, memPercent: 4 } }, pods: {} }
     state.apply({ type: 'metrics', metrics })
     expect(state.metrics.nodes['control-plane']?.cpuPercent).toBe(2)
   })

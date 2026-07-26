@@ -16,6 +16,7 @@ spec:
       serviceAccountName: aurora
       containers:
         - name: aurora
+          # override with `images:` in kustomization.yaml to run your own build
           image: ghcr.io/luisg0nc/aurora:latest
           ports:
             - containerPort: 8080
