@@ -39,7 +39,7 @@ export class CoreObject {
   #sag = 0
   #stressed = 0
 
-  constructor(rig: THREE.Group) {
+  constructor(rig: THREE.Group, readonly name = '') {
     this.#shellMat = new THREE.MeshBasicMaterial({ color: IVORY, wireframe: true })
     this.shell = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), this.#shellMat)
 
@@ -53,7 +53,7 @@ export class CoreObject {
     )
 
     this.object.add(this.shell, this.inner, this.#cordon)
-    this.object.userData['pick'] = { kind: 'core' }
+    this.object.userData['pick'] = { kind: 'core', name }
     rig.add(this.object)
   }
 

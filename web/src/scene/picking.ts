@@ -3,7 +3,7 @@ import type { PodField } from './podField.js'
 import type { World } from './world.js'
 
 export type Picked =
-  | { kind: 'core' }
+  | { kind: 'core'; name: string }
   | { kind: 'node'; name: string }
   | { kind: 'pod'; uid: string }
 

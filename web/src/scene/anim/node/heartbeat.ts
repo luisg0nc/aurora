@@ -18,5 +18,5 @@ export function nodeHeartbeat(name: string, ctx: AnimContext): void {
   }
   // the control plane has a kubelet too, but it is the core rather than a
   // ring slot, so it has no link to send a mote down: it beats in place
-  if (ctx.state.nodes.get(name)?.role === 'control-plane') ctx.core.pulse(0.16)
+  if (ctx.state.nodes.get(name)?.role === 'control-plane') ctx.core.pulseNode(name, 0.16)
 }

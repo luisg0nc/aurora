@@ -12,7 +12,7 @@ its node. It carries the visual language of the background animation on
 [luisg.me](https://luisg.me): warm charcoal, ivory wireframes, one accent red,
 taxonomy hues, ambient dust.
 
-<img src="docs/media/alive.gif" width="720" alt="The cluster turning slowly, pods orbiting their nodes">
+<img src="docs/media/cluster.gif" width="720" alt="A busy cluster: three control planes at the centre, twenty-four worker nodes on the ring, hundreds of pods churning">
 
 Every clip below is a real recording of the scene, produced by the same code
 that runs against the cluster. See [regenerating the clips](#regenerating-the-clips).
@@ -65,6 +65,10 @@ tumble is CPU, size is memory, and distance is pressure.**
 | | |
 |---|---|
 | <img src="docs/media/core-load.gif" width="340" alt="The core octahedron spinning up and swelling as load climbs"> | The octahedron spins up with CPU and swells its inner solid with memory, and it greys, warms and grows a containment ring on exactly the conditions a worker does. It is a node, not a decoration. |
+
+An HA control plane is drawn in full: each member gets its own octahedron and
+its own pod shell, held in a tight constellation at the centre so three
+machines still read as one control plane.
 
 ---
 
@@ -154,6 +158,8 @@ Either way, clicking a node or a pod flies the camera to it and opens its
 panel, and Escape or a tap on empty space pulls back out. Every automatic
 motion stops the instant you touch the camera and eases back a couple of
 seconds after you let go.
+
+<img src="docs/media/alive.gif" width="720" alt="The ring turning slowly while pods orbit their nodes">
 
 The camera frames itself to the viewport, so the whole cluster fits on a phone
 in portrait as well as on a wide monitor, and re-frames when the device

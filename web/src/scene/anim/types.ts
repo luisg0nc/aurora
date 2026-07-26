@@ -1,6 +1,6 @@
 import type * as THREE from 'three'
 import type { ClusterState } from '../../state/cluster.js'
-import type { CoreObject } from '../coreObject.js'
+import type { CorePlane } from '../corePlane.js'
 import type { PodField } from '../podField.js'
 import type { Ring } from '../ring.js'
 import type { Effects } from './effects.js'
@@ -9,7 +9,7 @@ import type { AnimQueue } from './queue.js'
 export interface AnimContext {
   queue: AnimQueue
   ring: Ring
-  core: CoreObject
+  core: CorePlane
   state: ClusterState
   effects: Effects
   /** the pod field that owns this uid, wherever it currently lives */

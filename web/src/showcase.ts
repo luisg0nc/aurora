@@ -12,7 +12,7 @@ import { dispatchNodeEvent } from './scene/anim/node/index.js'
 import { dispatchPodEvent } from './scene/anim/pod/index.js'
 import { AnimQueue } from './scene/anim/queue.js'
 import type { AnimContext } from './scene/anim/types.js'
-import { CoreObject } from './scene/coreObject.js'
+import { CorePlane } from './scene/corePlane.js'
 import { PodField } from './scene/podField.js'
 import { Ring } from './scene/ring.js'
 import { World } from './scene/world.js'
@@ -27,9 +27,8 @@ const MI = 1024 ** 2
 
 interface Stage {
   world: World
-  core: CoreObject
+  cores: CorePlane
   ring: Ring
-  corePods: PodField
   state: ClusterState
   focus: NamespaceFocus
   anim: AnimContext
@@ -140,10 +139,104 @@ function mixedPods(count: number, nodeName = WORKER): PodView[] {
   )
 }
 
+/**
+ * Deterministic noise. The README claims every clip is reproducible, and a
+ * clip whose whole point is chaos needs the chaos to land the same way twice.
+ */
+function rng(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/** A cluster big enough to look like somebody's actual production estate. */
+function busyCluster(): { nodes: NodeView[]; pods: PodView[] } {
+  const r = rng(0x4155)
+  const namespaces = [
+    'media', 'monitoring', 'kube-system', 'flux-system', 'longhorn-system',
+    'default', 'ingress', 'databases', 'observability', 'cert-manager',
+  ]
+  const nodes: NodeView[] = []
+  for (let i = 1; i <= 3; i++) nodes.push(node(`control-plane-${i}`, 'control-plane'))
+  for (let i = 1; i <= 24; i++) {
+    // a real estate of this size always has a couple of sick machines
+    const sick = i === 7 || i === 18
+    nodes.push(
+      node(`worker-${i}`, 'worker', {
+        ready: i !== 7,
+        schedulable: i !== 18,
+        pressure: sick && i === 7 ? ['memory'] : [],
+      }),
+    )
+  }
+
+  const pods: PodView[] = []
+  let n = 0
+  for (const host of nodes) {
+    const control = host.role === 'control-plane'
+    const count = control ? 5 + Math.floor(r() * 4) : 6 + Math.floor(r() * 7)
+    for (let i = 0; i < count; i++) {
+      pods.push(pod(`b${n++}`, namespaces[Math.floor(r() * namespaces.length)]!, host.name))
+    }
+  }
+  return { nodes, pods }
+}
+
 // ── the clips ────────────────────────────────────────────────────────
 
 const CLIPS: Clip[] = [
   // ---- ambient ----
+  {
+    id: 'cluster',
+    title: 'A whole cluster, running',
+    seconds: 7,
+    drift: true,
+    warmup: 260,
+    camera: { at: 'ring', pad: 0.88 },
+    build: (s) => {
+      const { nodes, pods } = busyCluster()
+      const r = rng(0x9e37)
+      const podMetrics: Record<string, { cpuMillis: number; memBytes: number }> = {}
+      for (const p of pods) {
+        podMetrics[p.uid] = { cpuMillis: r() ** 2 * 900, memBytes: r() ** 1.6 * 1.4e9 }
+      }
+      const nodeMetrics: Record<string, { cpuPercent: number; memPercent: number }> = {}
+      for (const n of nodes) {
+        nodeMetrics[n.name] = {
+          cpuPercent: Math.round(10 + r() * 75),
+          memPercent: Math.round(20 + r() * 65),
+        }
+      }
+      load(s, nodes, pods, podMetrics, nodeMetrics)
+    },
+    play: (s, _t, frame) => {
+      const r = rng(0x1234 + frame)
+      const workers = [...s.state.nodes.values()].filter((n) => n.role === 'worker')
+      const pods = [...s.state.pods.values()]
+      if (workers.length === 0 || pods.length === 0) return
+
+      // leases stagger across the fleet the way real kubelets do
+      if (frame % 3 === 0) {
+        const all = [...s.state.nodes.keys()]
+        s.fire({ kind: 'node.heartbeat', name: all[(frame / 3) % all.length]! })
+      }
+      // and something is always being scheduled, dying or coming back
+      if (frame % 7 === 2) {
+        const p = pods[Math.floor(r() * pods.length)]!
+        s.fire({ kind: 'pod.scheduled', uid: p.uid, node: p.node ?? workers[0]!.name })
+      }
+      if (frame % 11 === 5) s.fire({ kind: 'pod.crashloop', uid: pods[Math.floor(r() * pods.length)]!.uid })
+      if (frame % 17 === 9) s.fire({ kind: 'pod.oomkilled', uid: pods[Math.floor(r() * pods.length)]!.uid })
+      if (frame % 23 === 3) s.fire({ kind: 'pod.terminating', uid: pods[Math.floor(r() * pods.length)]!.uid })
+      if (frame % 13 === 7) {
+        s.fire({ kind: 'pod.restart', uid: pods[Math.floor(r() * pods.length)]!.uid, count: 2 })
+      }
+    },
+  },
   {
     id: 'alive',
     title: 'The cluster is never still',
@@ -434,45 +527,37 @@ const clip = CLIPS.find((c) => c.id === wanted) ?? CLIPS[0]!
 const canvas = document.getElementById('aurora') as HTMLCanvasElement
 const state = new ClusterState()
 const world = new World(canvas, { preserveDrawingBuffer: true })
-const core = new CoreObject(world.rig)
 const palette = new NamespacePalette()
 const focus = new NamespaceFocus()
-const ring = new Ring(world, core, state, palette, focus)
-const corePods = new PodField(core.object, world.rig, state, palette, focus)
+const cores = new CorePlane(world.rig, state, palette, focus)
+const ring = new Ring(world, state, palette, focus)
 const queue = new AnimQueue()
 const effects = new Effects(world.rig)
-
-const controlPlane = (): string | null =>
-  [...state.nodes.values()].find((n) => n.role === 'control-plane')?.name ?? null
 
 const fieldFor = (uid: string): PodField | null => {
   const on = state.pods.get(uid)?.node
   if (on === undefined || on === null) return null
-  if (on === controlPlane()) return corePods
-  return ring.podFields.get(on) ?? null
+  return cores.podFieldFor(on) ?? ring.podFields.get(on) ?? null
 }
 
 const anim: AnimContext = {
   queue,
   ring,
-  core,
+  core: cores,
   state,
   effects,
   fieldFor,
-  nodePosition: (name) => (name === controlPlane() ? core.object.position : ring.positionOf(name)),
+  nodePosition: (name) => cores.positionOf(name) ?? ring.positionOf(name),
 }
 
 state.onChange(() => {
   palette.sync([...state.pods.values()].map((p) => p.namespace))
-  const cp = controlPlane()
-  corePods.sync(cp === null ? [] : state.podsOn(cp).map((p) => p.uid))
 })
 
 const stage: Stage = {
   world,
-  core,
+  cores,
   ring,
-  corePods,
   state,
   focus,
   anim,
@@ -488,7 +573,7 @@ if (clip.drift !== true) world.ambient.setHeld(true)
 
 // a clip about one node should show one node and nothing else
 if (clip.isolate === true) {
-  core.object.visible = false
+  cores.group.visible = false
   ring.links.setVisible(false)
 }
 
@@ -499,17 +584,10 @@ const DT = 1 / 30
 // join the ring and only the effects layer moves
 world.add((ctx) => {
   const boot = smooth(clamp01(ctx.t / 0.55))
-  const cp = controlPlane()
-  const cpm = cp === null ? undefined : state.metrics.nodes[cp]
 
-  ring.coreReach = corePods.reach()
-  core.setView(cp === null ? null : (state.nodes.get(cp) ?? null))
-  core.update(ctx, boot, {
-    cpu: shareOfAllocatable(cpm?.cpuPercent ?? 0),
-    memory: shareOfAllocatable(cpm?.memPercent ?? 0),
-  })
+  ring.coreReach = cores.reach()
+  cores.update(ctx, boot, world.ambient.level)
   ring.update(ctx)
-  corePods.update(ctx, 0, world.ambient.level)
   queue.update(ctx)
   effects.update(ctx)
 })
@@ -521,9 +599,9 @@ function extent(): number {
     return (ring.podFields.get(WORKER)?.reach() ?? 1) + 0.45
   }
   if (spec.at === 'core') {
-    return Math.max(corePods.reach(), 0.6) + 0.8
+    return Math.max(cores.reach(), 0.6) + 0.8
   }
-  return ring.radius + corePods.reach() * 0.55 + 0.7
+  return ring.radius + cores.reach() * 0.55 + 0.7
 }
 
 function aim(): void {
@@ -532,7 +610,7 @@ function aim(): void {
     const n = ring.nodes.get(WORKER)
     if (n !== undefined) n.object.getWorldPosition(target)
   } else if (spec.at === 'core') {
-    core.object.getWorldPosition(target)
+    cores.primary?.object.getWorldPosition(target)
   } else {
     target.set(0, 0, 0)
   }

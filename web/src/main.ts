@@ -9,10 +9,9 @@ import { dispatchPodEvent } from './scene/anim/pod/index.js'
 import { AnimQueue } from './scene/anim/queue.js'
 import type { AnimContext } from './scene/anim/types.js'
 import { CameraRig } from './scene/camera.js'
-import { CoreObject } from './scene/coreObject.js'
+import { CorePlane } from './scene/corePlane.js'
 import { Picker, type Picked } from './scene/picking.js'
 import { PodField } from './scene/podField.js'
-import { shareOfAllocatable } from './scene/metricsVisual.js'
 import { Ring } from './scene/ring.js'
 import { World } from './scene/world.js'
 import { ClusterState } from './state/cluster.js'
@@ -25,10 +24,10 @@ import { REDUCED_MOTION, clamp01, smooth } from './theme.js'
 const canvas = document.getElementById('aurora') as HTMLCanvasElement
 const state = new ClusterState()
 const world = new World(canvas)
-const core = new CoreObject(world.rig)
 const palette = new NamespacePalette()
 const focus = new NamespaceFocus()
-const ring = new Ring(world, core, state, palette, focus)
+const cores = new CorePlane(world.rig, state, palette, focus)
+const ring = new Ring(world, state, palette, focus)
 const cameraRig = new CameraRig(world.camera, canvas, world.ambient)
 const panel = new InfoPanel(state)
 const rail = new Rail(state, palette, focus)
@@ -36,17 +35,6 @@ const rail = new Rail(state, palette, focus)
 // keep the whole cluster framed when the viewport changes, phone rotation included
 world.onResize(() => cameraRig.reframe())
 
-// the control plane runs pods too, so it gets a shell of its own
-const corePods = new PodField(core.object, world.rig, state, palette, focus)
-const controlPlane = (): string | null =>
-  [...state.nodes.values()].find((n) => n.role === 'control-plane')?.name ?? null
-
-state.onChange(() => {
-  palette.sync([...state.pods.values()].map((p) => p.namespace))
-  rail.refresh()
-  const cp = controlPlane()
-  corePods.sync(cp === null ? [] : state.podsOn(cp).map((p) => p.uid))
-})
 
 const queue = new AnimQueue()
 const effects = new Effects(world.rig)
@@ -54,18 +42,17 @@ const effects = new Effects(world.rig)
 const fieldFor = (uid: string): PodField | null => {
   const node = state.pods.get(uid)?.node
   if (node === undefined || node === null) return null
-  if (node === controlPlane()) return corePods
-  return ring.podFields.get(node) ?? null
+  return cores.podFieldFor(node) ?? ring.podFields.get(node) ?? null
 }
 
 const animCtx: AnimContext = {
   queue,
   ring,
-  core,
+  core: cores,
   state,
   effects,
   fieldFor,
-  nodePosition: (name) => (name === controlPlane() ? core.object.position : ring.positionOf(name)),
+  nodePosition: (name) => cores.positionOf(name) ?? ring.positionOf(name),
 }
 
 /** Events arrive in batches; stagger them so a rollout reads as a wave. */
@@ -110,7 +97,9 @@ function trackFocus(): boolean {
   if (selected === null) return false
 
   if (selected.kind === 'core') {
-    core.object.getWorldPosition(focusPos)
+    const member = cores.cores.get(selected.name)
+    if (member === undefined) return false
+    member.object.getWorldPosition(focusPos)
     cameraRig.focusOn(focusPos, 5.0)
     return true
   }
@@ -151,7 +140,8 @@ new Picker(world, select).attach(canvas)
 // drop focus if the thing being watched disappears
 state.onChange((change) => {
   if (selected?.kind === 'pod' && change.removedPods.includes(selected.uid)) select(null)
-  if (selected?.kind === 'node' && change.removedNodes.includes(selected.name)) select(null)
+  if (selected?.kind !== 'pod' && selected !== null && change.removedNodes.includes(selected.name))
+    select(null)
 })
 
 world.add((ctx) => {
@@ -162,14 +152,13 @@ world.add((ctx) => {
     const want = selected?.kind === 'node' && selected.name === name ? 1 : 0
     node.focus += (want - node.focus) * ctx.ease(0.06)
   }
-  core.setFocus(selected?.kind === 'core' ? 1 : 0)
+  cores.setFocus(selected?.kind === 'core' ? selected.name : null)
 
-  const cp = controlPlane()
-  const cpm = cp === null ? undefined : state.metrics.nodes[cp]
   // keep the ring wide enough that pod clouds never merge, and the camera
   // framed to whatever width that produces
-  ring.coreReach = corePods.reach()
-  const contentRadius = ring.radius + corePods.reach() * 0.5
+  const coreReach = cores.reach()
+  ring.coreReach = coreReach
+  const contentRadius = ring.radius + coreReach * 0.5
   cameraRig.setContentRadius(contentRadius)
   // only re-frame when the cluster's extent actually changed; doing it every
   // frame would undo the user's scroll wheel on the next tick
@@ -178,13 +167,8 @@ world.add((ctx) => {
     cameraRig.reframe()
   }
 
-  core.setView(cp === null ? null : (state.nodes.get(cp) ?? null))
-  core.update(ctx, boot, {
-    cpu: shareOfAllocatable(cpm?.cpuPercent ?? 0),
-    memory: shareOfAllocatable(cpm?.memPercent ?? 0),
-  })
+  cores.update(ctx, boot, world.ambient.level)
   ring.update(ctx)
-  corePods.update(ctx, 0, world.ambient.level)
   queue.update(ctx)
   effects.update(ctx)
 
@@ -218,7 +202,7 @@ world.add((ctx) => {
 world.start()
 
 // tooling handle, the way luisg.me exposes window.__cluster
-;(window as unknown as Record<string, unknown>)['__aurora'] = { state, world, ring, core, select, focus, palette }
+;(window as unknown as Record<string, unknown>)['__aurora'] = { state, world, ring, cores, select, focus, palette }
 
 const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`
 new AuroraSocket(url, {

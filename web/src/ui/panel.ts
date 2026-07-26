@@ -96,10 +96,7 @@ export class InfoPanel {
   }
 
   #node(picked: Extract<Picked, { kind: 'core' | 'node' }>): string {
-    const name =
-      picked.kind === 'core'
-        ? [...this.#state.nodes.values()].find((n) => n.role === 'control-plane')?.name
-        : picked.name
+    const name = picked.name
     const view = name === undefined ? undefined : this.#state.nodes.get(name)
     if (view === undefined) return ''
 

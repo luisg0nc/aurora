@@ -4,7 +4,6 @@ import type { ClusterState } from '../state/cluster.js'
 import type { NamespaceFocus } from '../state/focus.js'
 import type { NamespacePalette } from '../state/namespacePalette.js'
 import { HUES, ORBIT_RATE, REDUCED_MOTION, RING_RADIUS, clamp01, smooth } from '../theme.js'
-import type { CoreObject } from './coreObject.js'
 import { LinkField } from './links.js'
 import { NodeObject } from './nodeObject.js'
 import { PodField } from './podField.js'
@@ -31,7 +30,6 @@ export class Ring {
   readonly #podFields = new Map<string, PodField>()
 
   readonly #world: World
-  readonly #core: CoreObject
   readonly #state: ClusterState
   readonly #palette: NamespacePalette
   readonly #focus: NamespaceFocus
@@ -50,13 +48,11 @@ export class Ring {
 
   constructor(
     world: World,
-    core: CoreObject,
     state: ClusterState,
     palette: NamespacePalette,
     focus: NamespaceFocus,
   ) {
     this.#world = world
-    this.#core = core
     this.#state = state
     this.#palette = palette
     this.#focus = focus
@@ -169,6 +165,5 @@ export class Ring {
     }
 
     this.#links.update(ctx, this.#positions, this.#joins, focusBlend * 0.65)
-    void this.#core
   }
 }
