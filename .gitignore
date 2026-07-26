@@ -2,8 +2,11 @@ node_modules/
 dist/
 .env
 *.log
-.capture-frames/
 *.tsbuildinfo
-docs
-CLAUDE.mdCLAUDE.md
+
+# scratch frames from scripts/capture.mjs
+.capture-frames/
+
+# working notes, kept out of the public history
+CLAUDE.md
 docs/superpowers/
