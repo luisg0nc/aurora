@@ -1,4 +1,4 @@
-# Aurora
+<img src="docs/media/logo-plate.svg" alt="Aurora" width="320">
 
 A live 3D visualization of a Kubernetes cluster, built as an object to look at
 rather than a tool to use. Point it at any cluster you can read.

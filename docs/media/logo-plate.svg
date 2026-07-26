@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 260" width="670" height="260" role="img" aria-label="Aurora">
+  <rect width="670" height="260" rx="36.4" fill="#211f1e"/>
+  <polygon points="87.43,146.93 104.07,106.28 145.6,64.74 203.77,113.07 187.13,153.72 145.6,195.26" fill="#f2efe9" opacity="0.26"/>
+  <g stroke="#f2efe9" stroke-width="4.87" stroke-linecap="round" fill="none">
+    <line x1="221.78" y1="107.82" x2="91.22" y2="98.94" opacity="0.45"/>
+    <line x1="145.6" y1="215.47" x2="91.22" y2="98.94" opacity="0.45"/>
+    <line x1="221.78" y1="107.82" x2="145.6" y2="215.47" opacity="0.45"/>
+    <line x1="145.6" y1="44.53" x2="91.22" y2="98.94" opacity="0.45"/>
+    <line x1="69.42" y1="152.18" x2="91.22" y2="98.94" opacity="0.45"/>
+    <line x1="221.78" y1="107.82" x2="145.6" y2="44.53" opacity="0.45"/>
+    <line x1="69.42" y1="152.18" x2="145.6" y2="215.47"/>
+    <line x1="221.78" y1="107.82" x2="199.98" y2="161.06"/>
+    <line x1="145.6" y1="215.47" x2="199.98" y2="161.06"/>
+    <line x1="69.42" y1="152.18" x2="145.6" y2="44.53"/>
+    <line x1="145.6" y1="44.53" x2="199.98" y2="161.06"/>
+    <line x1="69.42" y1="152.18" x2="199.98" y2="161.06"/>
+  </g>
+  <text x="272.9" y="130" dominant-baseline="central"
+        font-family="'Inter Tight', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif"
+        font-size="114.4" font-weight="600" letter-spacing="-2.29"
+        fill="#f2efe9">aurora</text>
+</svg>
