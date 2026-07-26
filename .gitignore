@@ -5,4 +5,5 @@ dist/
 .capture-frames/
 *.tsbuildinfo
 docs
-CLAUDE.md
+CLAUDE.mdCLAUDE.md
+docs/superpowers/
