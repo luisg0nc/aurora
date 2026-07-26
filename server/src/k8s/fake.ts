@@ -9,7 +9,7 @@ import type { ClusterSource, PodObservation, SourceSink } from '../model/types.j
 
 const NODE_NAMES = ['control-plane', 'worker-1', 'worker-2', 'worker-3'] as const
 const NAMESPACES = ['kube-system', 'flux-system', 'longhorn-system', 'media', 'cert-manager', 'monitoring']
-const WORKLOADS = ['coredns', 'traefik', 'web', 'worker', 'api', 'grafana', 'gateway', 'api']
+const WORKLOADS = ['coredns', 'traefik', 'grafana', 'api', 'web', 'worker', 'gateway', 'indexer']
 const START_POPULATION = [16, 12, 3, 6]
 /** ticks between kubelet lease renewals, mirroring the real ~10s cadence */
 const HEARTBEAT_TICKS = 11
