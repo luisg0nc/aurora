@@ -168,6 +168,14 @@ export class PodField {
     }
   }
 
+  /**
+   * The furthest a pod of this field can currently sit from its node, with
+   * heat fully applied. The ring uses it to keep clouds from overlapping.
+   */
+  reach(): number {
+    return shellRadius(Math.max(this.#slots.size, 1)) * (1 + HEAT_SPREAD)
+  }
+
   slotOf(uid: string): number | null {
     return this.#slots.get(uid)?.index ?? null
   }

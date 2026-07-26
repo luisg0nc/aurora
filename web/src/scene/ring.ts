@@ -12,6 +12,9 @@ import { nodeBreathFromCpu, nodeFillFromMemory } from './metricsVisual.js'
 import { ringSlots } from './ringSlots.js'
 import type { FrameContext, World } from './world.js'
 
+/** Clear air between one node's pod cloud and the next. */
+const CLOUD_GAP = 0.55
+
 /** Coprime with the 8-hue palette, so successive nodes land far apart on it. */
 const HUE_STRIDE = 3
 
@@ -39,6 +42,9 @@ export class Ring {
   readonly #joinAt = new Map<string, number>()
   #order: string[] = []
   #orbit = 0
+  /** how far the control plane's own cloud reaches, set by main each frame */
+  coreReach = 0
+  #radius = RING_RADIUS
   #hueCursor = 0
   #now = 0
 
@@ -64,6 +70,15 @@ export class Ring {
 
   get podFields(): ReadonlyMap<string, PodField> {
     return this.#podFields
+  }
+
+  /**
+   * Ring radius, widened so no node's pod cloud reaches another's. Heat flings
+   * pods outward, which made neighbouring clouds merge and left it ambiguous
+   * which node a pod belonged to.
+   */
+  get radius(): number {
+    return this.#radius
   }
 
   positionOf(name: string): THREE.Vector3 | null {
@@ -122,6 +137,13 @@ export class Ring {
     const slots = ringSlots(this.#order.length)
     if (!REDUCED_MOTION) this.#orbit += ctx.dt * ORBIT_RATE * this.#world.ambient.level
 
+    let widest = 0
+    for (const field of this.#podFields.values()) widest = Math.max(widest, field.reach())
+    // the vertical squash pulls opposite nodes closer, so clear the gap
+    // against the tighter of the two axes
+    const needed = (this.coreReach + widest + CLOUD_GAP) / 0.72
+    this.#radius += (Math.max(RING_RADIUS, needed) - this.#radius) * ctx.ease(0.04)
+
     let focusBlend = 0
     for (const obj of this.nodes.values()) focusBlend = Math.max(focusBlend, obj.focus)
 
@@ -135,7 +157,7 @@ export class Ring {
       const m = this.#state.metrics.nodes[name]
       obj.update(ctx, {
         angle: slots[i]! + this.#orbit,
-        radius: RING_RADIUS,
+        radius: this.#radius,
         dim: focusBlend * 0.65 * (1 - obj.focus),
         breath: nodeBreathFromCpu(m?.cpuPercent ?? 0),
         memory: nodeFillFromMemory(m?.memPercent ?? 0),

@@ -81,6 +81,7 @@ export class CameraRig {
   /** leftover orbit velocity after a throw */
   #spin = { theta: 0, phi: 0 }
   #ambientPhase = 0
+  #contentRadius = 3
 
   constructor(camera: THREE.PerspectiveCamera, dom: HTMLElement, ambient: Ambient) {
     this.#camera = camera
@@ -96,9 +97,14 @@ export class CameraRig {
     return this.#live.distance
   }
 
+  /** How wide the cluster currently is, so framing follows it. */
+  setContentRadius(radius: number): void {
+    this.#contentRadius = Math.max(radius, 1)
+  }
+
   /** Distance at which the whole cluster fits the current viewport. */
   homeDistance(): number {
-    return fitDistance(this.#camera.aspect, this.#camera.fov)
+    return fitDistance(this.#camera.aspect, this.#camera.fov, this.#contentRadius)
   }
 
   focusOn(target: THREE.Vector3, distance: number): void {

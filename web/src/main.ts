@@ -101,6 +101,7 @@ const projected = new THREE.Vector3()
 let selected: Picked | null = null
 let lastPanelRefresh = 0
 let lastRailRefresh = 0
+let framedRadius = 3
 /** when the socket went away, or null while connected */
 let offlineSince: number | null = null
 
@@ -165,6 +166,19 @@ world.add((ctx) => {
 
   const cp = controlPlane()
   const cpm = cp === null ? undefined : state.metrics.nodes[cp]
+  // keep the ring wide enough that pod clouds never merge, and the camera
+  // framed to whatever width that produces
+  ring.coreReach = corePods.reach()
+  const contentRadius = ring.radius + corePods.reach() * 0.5
+  cameraRig.setContentRadius(contentRadius)
+  // only re-frame when the cluster's extent actually changed; doing it every
+  // frame would undo the user's scroll wheel on the next tick
+  if (selected === null && Math.abs(contentRadius - framedRadius) > framedRadius * 0.08) {
+    framedRadius = contentRadius
+    cameraRig.reframe()
+  }
+
+  core.setView(cp === null ? null : (state.nodes.get(cp) ?? null))
   core.update(ctx, boot, {
     cpu: shareOfAllocatable(cpm?.cpuPercent ?? 0),
     memory: shareOfAllocatable(cpm?.memPercent ?? 0),
