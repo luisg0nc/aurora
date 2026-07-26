@@ -3,6 +3,8 @@ import {
   nodeBreathFromCpu,
   nodeFillFromMemory,
   podScaleFromMemory,
+  podHeat,
+  podPulseFromHeat,
   podSpinFromCpu,
   shareOfAllocatable,
 } from '../src/scene/metricsVisual.js'
@@ -93,5 +95,67 @@ describe('nodeBreathFromCpu', () => {
   it('clamps beyond the ends', () => {
     expect(nodeBreathFromCpu(-20)).toBeCloseTo(0.3, 6)
     expect(nodeBreathFromCpu(400)).toBeCloseTo(1.2, 6)
+  })
+})
+
+const unbounded = { cpuLimitMillis: null, memLimitBytes: null }
+
+describe('podHeat', () => {
+  it('is the share of its memory limit', () => {
+    expect(podHeat({ cpuMillis: 0, memBytes: 128 * MI }, { cpuLimitMillis: null, memLimitBytes: 256 * MI }))
+      .toBeCloseTo(0.5, 6)
+  })
+
+  it('is the share of its cpu limit', () => {
+    expect(podHeat({ cpuMillis: 150, memBytes: 0 }, { cpuLimitMillis: 200, memLimitBytes: null }))
+      .toBeCloseTo(0.75, 6)
+  })
+
+  it('takes whichever resource is closer to its ceiling', () => {
+    const heat = podHeat(
+      { cpuMillis: 180, memBytes: 64 * MI },
+      { cpuLimitMillis: 200, memLimitBytes: 1024 * MI },
+    )
+    expect(heat).toBeCloseTo(0.9, 6)
+  })
+
+  it('ranks a tightly limited pod above a bigger comfortable one', () => {
+    const tight = podHeat({ cpuMillis: 0, memBytes: 180 * MI }, { cpuLimitMillis: null, memLimitBytes: 256 * MI })
+    const roomy = podHeat({ cpuMillis: 0, memBytes: 860 * MI }, { cpuLimitMillis: null, memLimitBytes: 2048 * MI })
+    expect(tight).toBeGreaterThan(roomy)
+  })
+
+  it('clamps a pod over its limit rather than exceeding one', () => {
+    expect(podHeat({ cpuMillis: 0, memBytes: 900 * MI }, { cpuLimitMillis: null, memLimitBytes: 256 * MI })).toBe(1)
+  })
+
+  it('falls back to absolute size when nothing is bounded', () => {
+    const small = podHeat({ cpuMillis: 0, memBytes: 4 * MI }, unbounded)
+    const large = podHeat({ cpuMillis: 0, memBytes: 900 * MI }, unbounded)
+    expect(small).toBe(0)
+    expect(large).toBeGreaterThan(0.9)
+  })
+
+  it('treats a zero limit as no limit rather than dividing by zero', () => {
+    const h = podHeat({ cpuMillis: 5, memBytes: 4 * MI }, { cpuLimitMillis: 0, memLimitBytes: 0 })
+    expect(Number.isFinite(h)).toBe(true)
+    expect(h).toBe(0)
+  })
+
+  it('is zero for an idle bounded pod', () => {
+    expect(podHeat({ cpuMillis: 0, memBytes: 0 }, { cpuLimitMillis: 200, memLimitBytes: 256 * MI })).toBe(0)
+  })
+})
+
+describe('podPulseFromHeat', () => {
+  it('does not pulse at rest', () => {
+    expect(podPulseFromHeat(0)).toBe(0)
+  })
+  it('reaches about two beats a second when saturated', () => {
+    expect(podPulseFromHeat(1)).toBeCloseTo(2, 6)
+  })
+  it('clamps beyond the ends', () => {
+    expect(podPulseFromHeat(4)).toBeCloseTo(2, 6)
+    expect(podPulseFromHeat(-1)).toBe(0)
   })
 })

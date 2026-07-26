@@ -23,7 +23,7 @@ export function podRestart(uid: string, ctx: AnimContext): void {
     },
     onDone: () => {
       field.setScale(uid, 1)
-      field.setColor(uid, base)
+      field.releaseColor(uid)
     },
   })
 }

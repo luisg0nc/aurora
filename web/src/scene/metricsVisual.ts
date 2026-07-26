@@ -36,6 +36,41 @@ export function podSpinFromCpu(millis: number): number {
   return POD_SPIN_MIN + logRamp(millis, CPU_FLOOR, CPU_CEIL) * (POD_SPIN_MAX - POD_SPIN_MIN)
 }
 
+/**
+ * How close a pod is to its own ceiling, 0 to 1.
+ *
+ * Absolute usage is the wrong question: 860Mi is comfortable for a pod
+ * allowed 2Gi and fatal for one allowed 1Gi. Whichever of CPU and memory sits
+ * closest to its limit wins, because that is the one that bites first.
+ *
+ * Roughly half a real cluster declares no limits. An unbounded pod has no
+ * ceiling to be near, so it falls back to the absolute ramp and heat means
+ * "large compared to a typical pod" instead. That is a weaker claim, and
+ * deliberately so: inventing a ceiling would be worse than admitting there
+ * is not one.
+ */
+export function podHeat(
+  usage: { cpuMillis: number; memBytes: number },
+  limits: { cpuLimitMillis: number | null; memLimitBytes: number | null },
+): number {
+  const share = (used: number, limit: number | null): number | null =>
+    limit === null || limit <= 0 ? null : clamp01(used / limit)
+
+  const cpu = share(usage.cpuMillis, limits.cpuLimitMillis)
+  const mem = share(usage.memBytes, limits.memLimitBytes)
+
+  if (cpu === null && mem === null) {
+    // unbounded: fall back to size relative to a typical pod
+    return logRamp(usage.memBytes, MEM_FLOOR, MEM_CEIL)
+  }
+  return Math.max(cpu ?? 0, mem ?? 0)
+}
+
+/** Brightness breath in Hz. Smooth, unlike the arrhythmic crashloop strobe. */
+export function podPulseFromHeat(heat: number): number {
+  return clamp01(heat) * 2
+}
+
 /** Node metrics already arrive as a share of allocatable; just bound them. */
 export function shareOfAllocatable(percent: number): number {
   return clamp01(percent / 100)

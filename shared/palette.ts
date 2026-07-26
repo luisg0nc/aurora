@@ -8,6 +8,18 @@ export const MUTED = 0x9b948b
 export const LINK_GRAY = 0x4a4542
 export const RED = 0xff4b3a
 
+/**
+ * Heat cannot be a hue: the namespace palette already occupies all eight, so
+ * a cool cert-manager pod (orange) would be indistinguishable from a hot
+ * monitoring one. Heat runs on whiteness instead, which no swatch uses, so a
+ * pale glowing cube means the same thing whatever namespace it belongs to.
+ *
+ * It stops short of RED, which belongs to crashloop and OOM: a hot but
+ * healthy pod must not read as a dying one.
+ */
+export const WARM = 0xffb020
+export const HOT = 0xfff4e2
+
 /** Taxonomy hues, in the order global.css declares them. */
 export const HUES = [0xff4b3a, 0xff9640, 0xefc43a, 0x4ecb71, 0x2fbf9a, 0x35c5de, 0x5b83ff, 0xa06bff] as const
 

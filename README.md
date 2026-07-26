@@ -16,6 +16,13 @@ plays the same game, spinning up with CPU and swelling its inner octahedron
 with memory. Pod memory and CPU are log-scaled, because both span three
 orders of magnitude and a linear ramp would show nothing but the outliers.
 
+Pods also show **headroom**: how close each one is to its own CPU or memory
+limit. A pod under pressure drifts outward from its node, so a struggling node
+reads as a silhouette of cubes flung wide. This is a different question from
+size, and often disagrees with it: on the real cluster a 232Mi media-server pod
+with a 4Gi ceiling sits calm and close in, while a 103Mi metrics-agent pod limited to
+200Mi is the hottest thing on the node.
+
 The motes travelling the links are the cluster's pulse: one leaves a node
 for the control plane each time its kubelet renews its lease, about every
 ten seconds. Nothing else rides the links at rest, so when a kubelet dies

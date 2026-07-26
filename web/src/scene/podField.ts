@@ -4,7 +4,7 @@ import type { NamespaceFocus } from '../state/focus.js'
 import type { NamespacePalette } from '../state/namespacePalette.js'
 import { LINK_GRAY } from '../theme.js'
 import { fibonacciPoint, shellRadius } from './fibonacci.js'
-import { podScaleFromMemory, podSpinFromCpu } from './metricsVisual.js'
+import { podHeat, podPulseFromHeat, podScaleFromMemory, podSpinFromCpu } from './metricsVisual.js'
 import type { FrameContext } from './world.js'
 
 interface Slot {
@@ -30,11 +30,19 @@ interface Slot {
   haste: number
   /** eased 0..1, how far this pod has receded behind a namespace focus */
   ghost: number
+  /** eased 0..1, how close this pod is to its own resource ceiling */
+  heat: number
+  /** true while an event animation owns the colour, so heat stands aside */
+  override: boolean
 }
 
 const GROWTH = 32
 /** scale for an instance that holds no pod; zero exactly can upset raycasts */
+/** how far past its resting radius a fully hot pod is pushed */
+const HEAT_SPREAD = 0.85
 const PARKED = 0.0001
+/** shared parked transform, so nothing has to rebuild it per instance */
+const PARKED_MATRIX = new THREE.Matrix4().makeScale(PARKED, PARKED, PARKED)
 
 /**
  * The shell of pods orbiting one node, drawn as a single instanced mesh.
@@ -73,6 +81,7 @@ export class PodField {
     this.#mesh = this.#build(this.#capacity)
     parent.add(this.#mesh)
   }
+
 
   get mesh(): THREE.InstancedMesh {
     return this.#mesh
@@ -145,11 +154,16 @@ export class PodField {
         color: color.clone(),
         baseColor: color,
         phase: Math.random() * Math.PI * 2,
-        spin: 0.5 + Math.random() * 0.7,
+        // a random per-pod rate would mask CPU entirely: an idle pod could
+        // out-spin a busy one. Only the starting angle stays random, which
+        // keeps the swarm unsynchronised without corrupting the measurement.
+        spin: 1,
         angle: Math.random() * Math.PI * 2,
         size: podScaleFromMemory(this.#state.metrics.pods[uid]?.memBytes ?? 0),
         haste: podSpinFromCpu(this.#state.metrics.pods[uid]?.cpuMillis ?? 0),
         ghost: 0,
+        heat: 0,
+        override: false,
       })
     }
   }
@@ -167,8 +181,18 @@ export class PodField {
     if (slot !== undefined) slot.scale = value
   }
 
+  /** An event animation taking the colour. Heat defers until it is released. */
   setColor(uid: string, color: THREE.Color): void {
-    this.#slots.get(uid)?.color.copy(color)
+    const slot = this.#slots.get(uid)
+    if (slot === undefined) return
+    slot.color.copy(color)
+    slot.override = true
+  }
+
+  /** Hand the colour back to the resting heat tint. */
+  releaseColor(uid: string): void {
+    const slot = this.#slots.get(uid)
+    if (slot !== undefined) slot.override = false
   }
 
   baseColorOf(uid: string): THREE.Color | null {
@@ -193,7 +217,7 @@ export class PodField {
     const ordinal = this.#ordinalOf(uid)
     const slot = this.#slots.get(uid)
     if (slot === undefined || ordinal === -1) return false
-    this.#restingPosition(ordinal, this.#slots.size, slot.phase, out).add(slot.offset)
+    this.#restingPosition(ordinal, this.#slots.size, slot.phase, slot.heat, 0, out).add(slot.offset)
     this.#mesh.localToWorld(out)
     this.#rig.worldToLocal(out)
     return true
@@ -212,11 +236,22 @@ export class PodField {
    * Uses the dense ordinal rather than the recycled instance index, so the
    * shell stays evenly distributed no matter how slots were reused.
    */
-  #restingPosition(ordinal: number, count: number, phase: number, out: THREE.Vector3): THREE.Vector3 {
+  #restingPosition(
+    ordinal: number,
+    count: number,
+    phase: number,
+    heat: number,
+    strain: number,
+    out: THREE.Vector3,
+  ): THREE.Vector3 {
     fibonacciPoint(ordinal, Math.max(count, 1), out)
     const x = out.x * Math.cos(phase) - out.z * Math.sin(phase)
     const z = out.x * Math.sin(phase) + out.z * Math.cos(phase)
-    return out.set(x, out.y, z).multiplyScalar(shellRadius(count))
+    // Heat pushes a pod out along its own radius. Position is the one channel
+    // the namespace palette does not already own, so distance from the node
+    // compares honestly across every namespace, and a straining node reads as
+    // a silhouette without looking at any single cube.
+    return out.set(x, out.y, z).multiplyScalar(shellRadius(count) * (1 + heat * HEAT_SPREAD + strain))
   }
 
   update(ctx: FrameContext, dim: number, ambient = 1): void {
@@ -240,7 +275,16 @@ export class PodField {
 
       // a focused namespace pushes everything else back: smaller and greyer,
       // but still in place, so the cluster keeps its shape
-      const ns = this.#state.pods.get(uid)?.namespace
+      const view = this.#state.pods.get(uid)
+      if (view !== undefined) {
+        const want = podHeat(
+          { cpuMillis: m?.cpuMillis ?? 0, memBytes: m?.memBytes ?? 0 },
+          { cpuLimitMillis: view.cpuLimitMillis, memLimitBytes: view.memLimitBytes },
+        )
+        slot.heat += (want - slot.heat) * ctx.ease(0.03)
+      }
+
+      const ns = view?.namespace
       const wantGhost = ns !== undefined && this.#focus.isGhosted(ns) ? 1 : 0
       slot.ghost += (wantGhost - slot.ghost) * ctx.ease(0.08)
 
@@ -250,7 +294,13 @@ export class PodField {
         continue
       }
 
-      this.#restingPosition(ordinal++, count, slot.phase, this.#v).add(slot.offset)
+      // hot pods also strain in and out a little, so pressure reads as
+      // restlessness rather than a static ring
+      const strain =
+        slot.heat < 0.02
+          ? 0
+          : Math.sin(ctx.t * podPulseFromHeat(slot.heat) * Math.PI * 2) * 0.05 * slot.heat
+      this.#restingPosition(ordinal++, count, slot.phase, slot.heat, strain, this.#v).add(slot.offset)
       this.#dummy.position.copy(this.#v)
       this.#dummy.rotation.set(slot.angle, slot.angle * 0.7, 0)
       // slot.scale belongs to the event animations; size is the metric on top
@@ -258,21 +308,32 @@ export class PodField {
       this.#dummy.scale.setScalar(Math.max(slot.alive * slot.scale * slot.size * receded, PARKED))
       this.#dummy.updateMatrix()
       this.#mesh.setMatrixAt(slot.index, this.#dummy.matrix)
-      this.#mesh.setColorAt(slot.index, this.#shown.copy(slot.color).lerp(this.#ghostColor, slot.ghost * 0.88))
+      this.#mesh.setColorAt(slot.index, this.#paint(slot, ctx.t))
+
       this.#used.add(slot.index)
     }
 
     // park whatever a departing pod left behind
-    this.#dummy.position.set(0, 0, 0)
-    this.#dummy.rotation.set(0, 0, 0)
-    this.#dummy.scale.setScalar(PARKED)
-    this.#dummy.updateMatrix()
     for (let i = 0; i < this.#capacity; i++) {
-      if (!this.#used.has(i)) this.#mesh.setMatrixAt(i, this.#dummy.matrix)
+      if (this.#used.has(i)) continue
+      this.#mesh.setMatrixAt(i, PARKED_MATRIX)
     }
 
     this.#mesh.instanceMatrix.needsUpdate = true
     if (this.#mesh.instanceColor !== null) this.#mesh.instanceColor.needsUpdate = true
+  }
+
+  /**
+   * The cube itself only ever carries its namespace hue, whatever an
+   * animation has done to it, and how ghosted it is. Heat lives entirely on
+   * the separate additive shell, because anything derived from this colour
+   * would be confounded by it.
+   */
+  #paint(slot: Slot, t: number): THREE.Color {
+    void t
+    const out = this.#shown.copy(slot.color)
+
+    return out.lerp(this.#ghostColor, slot.ghost * 0.88)
   }
 
   dispose(): void {

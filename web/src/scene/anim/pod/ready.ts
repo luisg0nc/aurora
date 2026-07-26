@@ -10,8 +10,8 @@ export function podReady(uid: string, ctx: AnimContext): void {
   const field = ctx.fieldFor(uid)
   if (field === null) return
 
+  field.releaseColor(uid)
   const base = field.baseColorOf(uid)
-  if (base !== null) field.setColor(uid, base)
 
   if (field.rigPositionOf(uid, at)) {
     ctx.effects.pulseRing(at, base?.getHex() ?? 0xf2efe9, 0.4)

@@ -1,4 +1,4 @@
-export { BG, HUES, IVORY, LINK_GRAY, MUTED, PANEL, RED, hueFor } from '../../shared/palette.js'
+export { BG, HOT, HUES, IVORY, LINK_GRAY, MUTED, PANEL, RED, WARM, hueFor } from '../../shared/palette.js'
 
 /**
  * Fog is measured from the camera, so a fixed range would swallow the

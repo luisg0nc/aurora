@@ -136,6 +136,65 @@ describe('adaptPod', () => {
     expect(adaptPod(p as never).lastOomAt).toBeNull()
   })
 
+  it('sums limits across containers', () => {
+    const p = podFixture()
+    p.spec = {
+      nodeName: 'control-plane',
+      containers: [
+        { name: 'a', resources: { limits: { cpu: '200m', memory: '256Mi' } } },
+        { name: 'b', resources: { limits: { cpu: '300m', memory: '256Mi' } } },
+      ],
+    }
+    const v = adaptPod(p as never).view
+    expect(v.cpuLimitMillis).toBe(500)
+    expect(v.memLimitBytes).toBe(512 * 1024 ** 2)
+  })
+
+  it('treats one unbounded container as an unbounded pod', () => {
+    const p = podFixture()
+    p.spec = {
+      nodeName: 'control-plane',
+      containers: [
+        { name: 'a', resources: { limits: { cpu: '200m', memory: '256Mi' } } },
+        { name: 'b', resources: {} },
+      ],
+    }
+    const v = adaptPod(p as never).view
+    expect(v.cpuLimitMillis).toBeNull()
+    expect(v.memLimitBytes).toBeNull()
+  })
+
+  it('reports null when a pod declares no limits at all', () => {
+    const p = podFixture()
+    p.spec = { nodeName: 'control-plane', containers: [{ name: 'a' }] }
+    const v = adaptPod(p as never).view
+    expect(v.cpuLimitMillis).toBeNull()
+    expect(v.memLimitBytes).toBeNull()
+  })
+
+  it('handles one resource being limited and the other not', () => {
+    const p = podFixture()
+    p.spec = {
+      nodeName: 'control-plane',
+      containers: [{ name: 'a', resources: { limits: { memory: '512Mi' } } }],
+    }
+    const v = adaptPod(p as never).view
+    expect(v.cpuLimitMillis).toBeNull()
+    expect(v.memLimitBytes).toBe(512 * 1024 ** 2)
+  })
+
+  it('ignores init container limits, which do not constrain a running pod', () => {
+    const p = podFixture()
+    p.spec = {
+      nodeName: 'control-plane',
+      initContainers: [{ name: 'init', resources: { limits: { cpu: '50m', memory: '64Mi' } } }],
+      containers: [{ name: 'a', resources: { limits: { cpu: '100m', memory: '128Mi' } } }],
+    }
+    const v = adaptPod(p as never).view
+    expect(v.cpuLimitMillis).toBe(100)
+    expect(v.memLimitBytes).toBe(128 * 1024 ** 2)
+  })
+
   it('flags deletion', () => {
     const p = podFixture()
     p.metadata['deletionTimestamp'] = new Date()

@@ -9,6 +9,7 @@ const pod = (
   view: {
     uid: 'u1', name: 'p', namespace: 'default', node: 'control-plane', phase: 'Running',
     ready: true, containersReady: [1, 1], restarts: 0, ownerKey: 'rs1',
+    cpuLimitMillis: null, memLimitBytes: null,
     createdAt: '2026-01-01T00:00:00.000Z', ...over,
   },
   deleting: false, pulling: false, crashloop: false, lastOomAt: null, ...obs,

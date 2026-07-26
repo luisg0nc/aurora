@@ -5,6 +5,7 @@ import type { PodView } from '../../shared/protocol.js'
 const view = (over: Partial<PodView> = {}): PodView => ({
   uid: 'u1', name: 'p', namespace: 'default', node: 'control-plane', phase: 'Running',
   ready: true, containersReady: [1, 1], restarts: 0, ownerKey: 'rs1',
+    cpuLimitMillis: null, memLimitBytes: null,
   createdAt: '2026-01-01T00:00:00.000Z', ...over,
 })
 

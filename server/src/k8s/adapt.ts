@@ -1,6 +1,7 @@
 import type { V1ContainerStatus, V1Node, V1Pod } from '@kubernetes/client-node'
 import type { PodPhase, PressureKind } from '../../../shared/protocol.js'
 import type { NodeObservation, PodObservation } from '../model/types.js'
+import { parseCpu, parseMemory } from './metrics.js'
 
 const PRESSURE_CONDITIONS: Record<string, PressureKind> = {
   MemoryPressure: 'memory',
@@ -37,6 +38,24 @@ export function adaptNode(n: V1Node): NodeObservation {
   }
 }
 
+/**
+ * Sum a limit across containers. One unbounded container makes the whole pod
+ * unbounded, so the answer is null rather than a misleading partial total.
+ * Init containers are excluded: they have exited by the time a pod runs.
+ */
+function limitOf(p: V1Pod, key: 'cpu' | 'memory', parse: (q: string) => number): number | null {
+  const containers = p.spec?.containers ?? []
+  if (containers.length === 0) return null
+
+  let total = 0
+  for (const c of containers) {
+    const raw = c.resources?.limits?.[key]
+    if (raw === undefined) return null
+    total += parse(raw)
+  }
+  return total
+}
+
 export function adaptPod(p: V1Pod): PodObservation {
   const statuses: V1ContainerStatus[] = [
     ...(p.status?.initContainerStatuses ?? []),
@@ -63,6 +82,8 @@ export function adaptPod(p: V1Pod): PodObservation {
       containersReady: [main.filter((s) => s.ready).length, main.length],
       restarts: statuses.reduce((sum, s) => sum + (s.restartCount ?? 0), 0),
       ownerKey: p.metadata?.ownerReferences?.[0]?.uid ?? null,
+      cpuLimitMillis: limitOf(p, 'cpu', parseCpu),
+      memLimitBytes: limitOf(p, 'memory', parseMemory),
       createdAt: iso(p.metadata?.creationTimestamp),
     },
     deleting: p.metadata?.deletionTimestamp !== undefined,

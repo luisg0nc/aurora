@@ -29,6 +29,9 @@ export interface PodView {
   restarts: number
   /** controller uid, used to correlate migrations */
   ownerKey: string | null
+  /** summed across containers; null if any container is unbounded */
+  cpuLimitMillis: number | null
+  memLimitBytes: number | null
   createdAt: string
 }
 

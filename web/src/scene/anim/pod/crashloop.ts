@@ -29,7 +29,6 @@ export function podCrashloopCleared(uid: string, ctx: AnimContext): void {
   ctx.queue.clearCondition(`crash:${uid}`)
   const field = ctx.fieldFor(uid)
   if (field === null) return
-  const base = field.baseColorOf(uid)
-  if (base !== null) field.setColor(uid, base)
+  field.releaseColor(uid)
   field.setScale(uid, 1)
 }

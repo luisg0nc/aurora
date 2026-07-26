@@ -142,8 +142,24 @@ export class InfoPanel {
       row('restarts', String(view.restarts)),
       row('age', formatAge(view.createdAt)),
       '<div style="margin-top:12px">',
-      row('cpu', m === undefined ? '—' : formatCpu(m.cpuMillis)),
-      row('memory', m === undefined ? '—' : formatBytes(m.memBytes)),
+      // against its limit where there is one: the ceiling is what makes the
+      // number mean anything
+      row(
+        'cpu',
+        m === undefined
+          ? '—'
+          : view.cpuLimitMillis === null
+            ? formatCpu(m.cpuMillis)
+            : `${formatCpu(m.cpuMillis)} / ${formatCpu(view.cpuLimitMillis)}`,
+      ),
+      row(
+        'memory',
+        m === undefined
+          ? '—'
+          : view.memLimitBytes === null
+            ? formatBytes(m.memBytes)
+            : `${formatBytes(m.memBytes)} / ${formatBytes(view.memLimitBytes)}`,
+      ),
       '</div>',
     ].join('')
   }

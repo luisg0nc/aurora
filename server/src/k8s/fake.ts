@@ -124,6 +124,13 @@ export class FakeCluster implements ClusterSource {
     const workload = WORKLOADS[Math.floor(this.#rand() * WORKLOADS.length)]!
     const namespace = NAMESPACES[Math.floor(this.#rand() * NAMESPACES.length)]!
 
+    // three quarters declare limits, mirroring a real cluster where about
+    // half do; a few are deliberately tight so pods visibly run hot
+    const bounded = this.#rand() < 0.75
+    const tight = bounded && this.#rand() < 0.3
+    const memLimit = tight ? 48 * 1024 ** 2 : 512 * 1024 ** 2
+    const cpuLimit = tight ? 60 : 500
+
     const obs: PodObservation = {
       view: {
         uid,
@@ -135,6 +142,8 @@ export class FakeCluster implements ClusterSource {
         containersReady: settled ? [1, 1] : [0, 1],
         restarts: 0,
         ownerKey: ownerKey ?? `rs-${Math.floor(this.#rand() * 40)}`,
+        cpuLimitMillis: bounded ? cpuLimit : null,
+        memLimitBytes: bounded ? memLimit : null,
         createdAt: new Date(0).toISOString(),
       },
       deleting: false,
