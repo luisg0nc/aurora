@@ -1,6 +1,7 @@
 {
   "name": "aurora",
   "description": "A live 3D visualization of a Kubernetes cluster, built as an object to look at rather than a tool to use.",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
