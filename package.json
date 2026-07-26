@@ -1,7 +1,28 @@
 {
   "name": "aurora",
+  "description": "A live 3D visualization of a Kubernetes cluster, built as an object to look at rather than a tool to use.",
   "private": true,
   "type": "module",
+  "license": "Apache-2.0",
+  "author": "Luis Goncalves",
+  "homepage": "https://github.com/luisg0nc/aurora#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/luisg0nc/aurora.git"
+  },
+  "bugs": {
+    "url": "https://github.com/luisg0nc/aurora/issues"
+  },
+  "keywords": [
+    "kubernetes",
+    "visualization",
+    "three.js",
+    "k8s",
+    "dashboard",
+    "webgl",
+    "cluster",
+    "observability"
+  ],
   "workspaces": [
     "shared",
     "server",

@@ -1,5 +1,8 @@
 <img src="docs/media/logo-plate.svg" alt="Aurora" width="320">
 
+[![CI](https://github.com/luisg0nc/aurora/actions/workflows/ci.yml/badge.svg)](https://github.com/luisg0nc/aurora/actions/workflows/ci.yml)
+[![Licence](https://img.shields.io/badge/licence-Apache%202.0-blue.svg)](LICENSE)
+
 A live 3D visualization of a Kubernetes cluster, built as an object to look at
 rather than a tool to use. Point it at any cluster you can read.
 
@@ -227,3 +230,8 @@ npm test
 The event derivation reducer is where bugs would actually live, so that is where
 the tests are, along with the pure visual mappings, the namespace palette and
 the focus set. The scene itself is verified by watching chaos mode.
+
+## Licence
+
+[Apache 2.0](LICENSE). Aurora is read-only by design: it watches a cluster and
+never changes it.
